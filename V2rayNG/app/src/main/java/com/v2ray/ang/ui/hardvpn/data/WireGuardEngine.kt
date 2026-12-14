@@ -4,6 +4,7 @@ import android.content.Context
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -109,12 +110,50 @@ class WireGuardEngine(context: Context) {
         -1L
     }
 
+    /**
+     * Waits until the engine reports a real first handshake for the current
+     * tunnel, up to [timeoutMs].
+     *
+     * The backend reports state UP as soon as the TUN fd and Go device are
+     * created — that only proves the start request was accepted. A handshake is
+     * the first evidence the configured server actually answered, so callers
+     * must not report Connected before this returns true. Returns false
+     * promptly if the tunnel goes DOWN while waiting.
+     */
+    suspend fun awaitFirstHandshake(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (state() == TunnelState.DOWN) return false
+            if (lastHandshakeSeconds() > 0L) return true
+            delay(HANDSHAKE_POLL_INTERVAL_MS)
+        }
+        return lastHandshakeSeconds() > 0L
+    }
+
+    /** Cumulative tunnel traffic straight from the engine's UAPI counters. */
+    data class TrafficTotals(val rx: Long, val tx: Long)
+
+    /**
+     * Real rx/tx byte totals reported by the engine for this tunnel (zeros
+     * when the tunnel is not active). Never sourced from the Xray daemon.
+     */
+    fun statistics(): TrafficTotals = try {
+        val stats = backend.getStatistics(tunnel)
+        TrafficTotals(rx = stats.totalRx(), tx = stats.totalTx())
+    } catch (e: Exception) {
+        LogUtil.e(AppConfig.TAG, "AmneziaWG statistics query failed", e)
+        TrafficTotals(rx = 0L, tx = 0L)
+    }
+
     /** Explicit backend state; UNKNOWN blocks any other VPN engine from starting. */
     enum class TunnelState { UP, DOWN, UNKNOWN }
 
     companion object {
         /** Single fixed tunnel name (must match Tunnel.NAME_PATTERN, max 15 chars). */
         const val TUNNEL_NAME = "hardvpn"
+
+        /** Handshake poll cadence while waiting for the first server response. */
+        private const val HANDSHAKE_POLL_INTERVAL_MS = 500L
 
         /**
          * Maps a backend state query to [TunnelState]. Any exception from the

@@ -136,7 +136,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val state = withContext(Dispatchers.IO) { wireGuardEngine.state() }
             val persisted = repository.wireGuardActiveProfileId()
-            if (state == WireGuardEngine.TunnelState.UP && persisted != null) {
+            // Adoption requires a confirmed handshake, not just an UP state: a
+            // relaunch must never present an unconfirmed start as Connected.
+            val handshaked = state == WireGuardEngine.TunnelState.UP &&
+                    withContext(Dispatchers.IO) { wireGuardEngine.lastHandshakeSeconds() > 0L }
+            if (state == WireGuardEngine.TunnelState.UP && persisted != null && handshaked) {
                 HardVpnConnectionCoordinator.markActive(ConnectionOwner.WireGuard)
                 WireGuardSessionService.start(app)
                 _uiState.value = _uiState.value.copy(
@@ -148,8 +152,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 )
             } else {
                 if (state == WireGuardEngine.TunnelState.UP) {
-                    // UP but unattributable: a tunnel without a known profile cannot be
-                    // presented honestly, so it is torn down through the real backend.
+                    // UP but unconfirmed or unattributable: a tunnel without a known,
+                    // handshake-confirmed profile cannot be presented honestly, so it
+                    // is torn down through the real backend.
                     withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
                 }
                 if (persisted != null) repository.setWireGuardActiveProfileId(null)
@@ -606,6 +611,17 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         val now = System.currentTimeMillis()
         if (now - lastTrafficRequestAt < TRAFFIC_SAMPLE_INTERVAL_MS) return
         lastTrafficRequestAt = now
+        if (_uiState.value.wireGuard.activeProfileId != null) {
+            // During a WireGuard session the Xray daemon is not running: the real
+            // counters come from the tunnel's own UAPI (awgGetConfig), never from
+            // a daemon that cannot answer.
+            viewModelScope.launch {
+                val totals = withContext(Dispatchers.IO) { wireGuardEngine.statistics() }
+                // Uplink is what the device sends (tx), downlink what it receives (rx).
+                onTrafficSample(totals.tx, totals.rx)
+            }
+            return
+        }
         engine.requestTraffic()
     }
 
@@ -1071,6 +1087,14 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     wireGuardEngine.connect(text)
                 }
             }
+            // State UP only means the TUN and Go device were created — an accepted
+            // start request. Connected additionally requires a real first handshake
+            // proving the configured server answered; until then this stays
+            // Connecting, exactly like the Xray path waits for its daemon reply.
+            val established = result.isSuccess && result.getOrNull() == WireGuardEngine.TunnelState.UP
+            val handshaked = established && withContext(Dispatchers.IO) {
+                wireGuardEngine.awaitFirstHandshake(WG_HANDSHAKE_TIMEOUT_MS)
+            }
             if (!HardVpnConnectionCoordinator.isCurrent(operation)) {
                 // Superseded/cancelled while the backend was connecting: tear the
                 // tunnel back down so a late UP never survives invisibly.
@@ -1078,7 +1102,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             connectGuard.set(false)
-            if (result.isSuccess && result.getOrNull() == WireGuardEngine.TunnelState.UP) {
+            if (handshaked) {
                 HardVpnConnectionCoordinator.markActive(ConnectionOwner.WireGuard)
                 startWireGuardSessionSupport(profileId)
                 _uiState.value = _uiState.value.copy(
@@ -1086,11 +1110,20 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     sessionStartedAt = System.currentTimeMillis(),
                 )
             } else {
+                if (established) {
+                    // The tunnel is locally up but the server never answered:
+                    // clean it up instead of leaving an invisible TUN behind.
+                    withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+                }
                 HardVpnConnectionCoordinator.markIdle()
                 stopWireGuardSessionSupport()
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Error,
-                    statusMessage = "The WireGuard tunnel could not start",
+                    statusMessage = if (established) {
+                        "The WireGuard server did not complete a handshake"
+                    } else {
+                        "The WireGuard tunnel could not start"
+                    },
                     wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
                 )
             }
@@ -1189,6 +1222,13 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     companion object {
         private const val CONNECT_TIMEOUT_MS = 30_000L
+
+        /**
+         * Upper bound for the first WireGuard handshake after the tunnel is
+         * established. Matches the Xray-path watchdog: no server response
+         * within this window is reported as an error, never as Connected.
+         */
+        private const val WG_HANDSHAKE_TIMEOUT_MS = 30_000L
         private const val AUTO_PING_TIMEOUT_MS = 20_000L
         private const val AUTO_PING_POLL_MS = 1_500L
         private const val MAX_AUTO_PING_SOURCES = 3
