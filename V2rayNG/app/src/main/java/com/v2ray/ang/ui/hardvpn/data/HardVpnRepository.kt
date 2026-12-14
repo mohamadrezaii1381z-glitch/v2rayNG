@@ -49,6 +49,7 @@ class HardVpnRepository(private val app: AngApplication) {
         private const val AUTO_SELECT_HOME = "hardvpn_auto_select_home"
         private const val ACTIVE_DOMAIN = "hardvpn_active_domain"
         private const val WG_PROFILES = "hardvpn_wg_profiles"
+        private const val WG_ACTIVE_PROFILE = "hardvpn_wg_active_profile"
     }
 
     private fun sourcesKey(domain: ConfigDomain) = "${PREFIX}sources_${domain.storageTag}"
@@ -525,7 +526,20 @@ class HardVpnRepository(private val app: AngApplication) {
 
     fun removeWireGuardProfile(id: String) {
         storeWireGuardProfiles(wireGuardProfiles().filterNot { it.id == id })
+        if (wireGuardActiveProfileId() == id) setWireGuardActiveProfileId(null)
         wireGuardStore.delete(id)
+    }
+
+    /**
+     * Profile id of the WireGuard tunnel that was confirmed UP in this process,
+     * persisted so a relaunch can adopt a still-running tunnel honestly instead
+     * of claiming Disconnected. Cleared on every confirmed-down path.
+     */
+    fun wireGuardActiveProfileId(): String? =
+        MmkvManager.decodeSettingsString(WG_ACTIVE_PROFILE)?.takeIf { it.isNotBlank() }
+
+    fun setWireGuardActiveProfileId(profileId: String?) {
+        MmkvManager.encodeSettings(WG_ACTIVE_PROFILE, profileId.orEmpty())
     }
 
     // ------------------------------------------------------------------

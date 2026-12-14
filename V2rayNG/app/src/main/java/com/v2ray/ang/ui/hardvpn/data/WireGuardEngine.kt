@@ -3,6 +3,10 @@ package com.v2ray.ang.ui.hardvpn.data
 import android.content.Context
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.backend.Tunnel
@@ -29,11 +33,31 @@ class WireGuardEngine(context: Context) {
     private val appContext = context.applicationContext
     private val backend: Backend by lazy { GoBackend(appContext) }
 
+    /**
+     * Backend-reported state changes, delivered from the backend's own thread.
+     *
+     * The authoritative query is still [state]; this stream exists so lifecycle
+     * events the app would otherwise never observe — most importantly the
+     * engine's VpnService teardown after another VPN revoked the tunnel
+     * (`VpnService.onRevoke` → `stopSelf` → `onDestroy` → `onStateChange(DOWN)`)
+     * — can be reflected honestly instead of leaving a stale "Connected" on
+     * screen. Buffer overflow drops the oldest event: every event is a
+     * re-queryable state, so no event is worth blocking the backend thread for.
+     */
+    private val _stateChanges = MutableSharedFlow<TunnelState>(
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val stateChanges: SharedFlow<TunnelState> = _stateChanges.asSharedFlow()
+
     private val tunnel = object : Tunnel {
         override fun getName(): String = TUNNEL_NAME
         override fun onStateChange(newState: Tunnel.State) {
-            // State is always queried explicitly through state(); the backend
-            // callback is intentionally not forwarded anywhere.
+            val mapped = when (newState) {
+                Tunnel.State.UP -> TunnelState.UP
+                else -> TunnelState.DOWN
+            }
+            _stateChanges.tryEmit(mapped)
         }
     }
 

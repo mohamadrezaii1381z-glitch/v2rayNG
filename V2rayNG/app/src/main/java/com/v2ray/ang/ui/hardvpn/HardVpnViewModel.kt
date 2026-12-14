@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AngApplication
+import com.v2ray.ang.service.WireGuardSessionService
 import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
 import com.v2ray.ang.ui.hardvpn.data.HardVpnConnectionCoordinator
 import com.v2ray.ang.ui.hardvpn.data.HardVpnEngine
@@ -117,6 +118,44 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             withContext(Dispatchers.IO) { engine.prepareGeoAssets() }
         }
+        reconcileWireGuardSession()
+    }
+
+    /**
+     * Adopts or clears the WireGuard session state on (re)launch.
+     *
+     * The engine and this UI live in the same process, so a tunnel can only
+     * still be UP when the process survived an activity teardown. The backend
+     * is queried directly — never inferred from stored flags — and:
+     *  - UP with a persisted profile id → adopt it honestly (Connected, session
+     *    notification ensured, ownership marked);
+     *  - anything else → clear the persisted id and ensure no stale session
+     *    notification survives, so the UI can never claim a dead tunnel.
+     */
+    private fun reconcileWireGuardSession() {
+        viewModelScope.launch {
+            val state = withContext(Dispatchers.IO) { wireGuardEngine.state() }
+            val persisted = repository.wireGuardActiveProfileId()
+            if (state == WireGuardEngine.TunnelState.UP && persisted != null) {
+                HardVpnConnectionCoordinator.markActive(ConnectionOwner.WireGuard)
+                WireGuardSessionService.start(app)
+                _uiState.value = _uiState.value.copy(
+                    phase = ConnectionPhase.Connected,
+                    statusMessage = null,
+                    // Start time of a predating session is unknown; 0 means exactly that.
+                    sessionStartedAt = 0L,
+                    wireGuard = _uiState.value.wireGuard.copy(activeProfileId = persisted),
+                )
+            } else {
+                if (state == WireGuardEngine.TunnelState.UP) {
+                    // UP but unattributable: a tunnel without a known profile cannot be
+                    // presented honestly, so it is torn down through the real backend.
+                    withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+                }
+                if (persisted != null) repository.setWireGuardActiveProfileId(null)
+                WireGuardSessionService.stop(app)
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -149,9 +188,75 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+
+        // Backend-reported tunnel teardown (revocation by another VPN, engine
+        // service destruction): reflected immediately so the UI never keeps a
+        // stale Connected for a tunnel the backend already closed.
+        viewModelScope.launch {
+            wireGuardEngine.stateChanges.collect { state ->
+                if (state == WireGuardEngine.TunnelState.DOWN) onTunnelDownFromBackend()
+            }
+        }
+    }
+
+    /**
+     * The AmneziaWG backend reports the tunnel gone while this UI tracked it as
+     * Connecting/Connected. Ownership is released only now, the session support
+     * (persisted profile id + foreground notification) is cleared, and bumping
+     * the operation id invalidates any in-flight connect result so a late UP
+     * can never resurrect a tunnel the backend already closed.
+     */
+    private fun onTunnelDownFromBackend() {
+        if (_uiState.value.wireGuard.activeProfileId == null) return
+        val phase = _uiState.value.phase
+        // Error is included for the failed-confirm case: a late DOWN event is the
+        // confirmation that Error claimed was missing, so ownership can be released.
+        if (phase != ConnectionPhase.Connected &&
+            phase != ConnectionPhase.Connecting &&
+            phase != ConnectionPhase.Error
+        ) return
+        HardVpnConnectionCoordinator.nextOperation()
+        connectTimeoutJob?.cancel()
+        connectGuard.set(false)
+        HardVpnConnectionCoordinator.markIdle()
+        stopWireGuardSessionSupport()
+        _uiState.value = _uiState.value.copy(
+            phase = ConnectionPhase.Disconnected,
+            statusMessage = null,
+            sessionStartedAt = 0L,
+            wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
+        )
+        showBanner("The WireGuard tunnel stopped")
+    }
+
+    /**
+     * A daemon Running/StartSuccess report means Xray really is up; by the
+     * single-owner rule any tracked WireGuard session is over (the system
+     * revoked it when the new VPN established). Clear the WireGuard session
+     * bookkeeping first so a following backend DOWN event finds nothing to
+     * clear and cannot misreport the now-running Xray session as stopped.
+     */
+    private fun clearWireGuardSessionIfTracking() {
+        // Covers both the live UI state and a persisted id from a session this
+        // ViewModel has not adopted yet (relaunch racing the register reply).
+        if (_uiState.value.wireGuard.activeProfileId == null &&
+            repository.wireGuardActiveProfileId() == null
+        ) return
+        stopWireGuardSessionSupport()
+        _uiState.value = _uiState.value.copy(
+            wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
+        )
+        // Enforce the single-owner rule from this side too: in VPN mode the system
+        // has already revoked the tunnel when the new VPN established (this call is
+        // then a no-op); in proxy-only mode no revoke happens, so the still-running
+        // tunnel is torn down through its own backend instead of being leaked.
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+        }
     }
 
     private fun onEngineRunning() {
+        clearWireGuardSessionIfTracking()
         HardVpnConnectionCoordinator.markActive(repository.activeDomain().toOwner())
         val startedAt = engine.sessionStartedAtMillis()
         _uiState.value = _uiState.value.copy(
@@ -168,6 +273,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineStarted() {
+        clearWireGuardSessionIfTracking()
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         HardVpnConnectionCoordinator.markActive(pendingDomain.toOwner())
@@ -182,6 +288,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineStopped() {
+        // A "not running" report from the daemon describes the Xray engine. During an
+        // active WireGuard session that is expected and must not reset the shared
+        // phase or release WireGuard ownership — only the backend's own tunnel
+        // events (or a confirmed disconnect) may do that.
+        if (_uiState.value.wireGuard.activeProfileId != null) return
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         HardVpnConnectionCoordinator.markIdle()
@@ -200,6 +311,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineFailure(rawMessage: String?) {
+        // A daemon start failure while a WireGuard session is tracked belongs to a
+        // competing Xray start attempt, not to the tunnel this UI is showing; the
+        // backend's own DOWN event decides the WireGuard session's fate.
+        if (_uiState.value.wireGuard.activeProfileId != null) return
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         _uiState.value = _uiState.value.copy(
@@ -397,6 +512,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 viewModelScope.launch {
                     if (disconnectWireGuardAndVerify()) {
                         HardVpnConnectionCoordinator.markIdle()
+                        stopWireGuardSessionSupport()
                         _uiState.value = _uiState.value.copy(
                             phase = ConnectionPhase.Disconnected,
                             statusMessage = null,
@@ -837,6 +953,23 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
+     * Session support for a confirmed-UP WireGuard tunnel: persists the profile
+     * id (so a relaunch can adopt a still-running tunnel honestly) and holds the
+     * foreground session notification. Always paired with
+     * [stopWireGuardSessionSupport].
+     */
+    private fun startWireGuardSessionSupport(profileId: String) {
+        repository.setWireGuardActiveProfileId(profileId)
+        WireGuardSessionService.start(app)
+    }
+
+    /** Tears down session support on every confirmed-down path; idempotent. */
+    private fun stopWireGuardSessionSupport() {
+        repository.setWireGuardActiveProfileId(null)
+        WireGuardSessionService.stop(app)
+    }
+
+    /**
      * Imports a manually supplied AmneziaWG/WireGuard configuration. The text is first
      * structurally summarized, then validated by the genuine AmneziaWG parser; only a
      * configuration the real engine accepts is stored. The UI receives just the profile
@@ -947,12 +1080,14 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             connectGuard.set(false)
             if (result.isSuccess && result.getOrNull() == WireGuardEngine.TunnelState.UP) {
                 HardVpnConnectionCoordinator.markActive(ConnectionOwner.WireGuard)
+                startWireGuardSessionSupport(profileId)
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Connected,
                     sessionStartedAt = System.currentTimeMillis(),
                 )
             } else {
                 HardVpnConnectionCoordinator.markIdle()
+                stopWireGuardSessionSupport()
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Error,
                     statusMessage = "The WireGuard tunnel could not start",
@@ -970,6 +1105,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             if (disconnectWireGuardAndVerify()) {
                 HardVpnConnectionCoordinator.markIdle()
+                stopWireGuardSessionSupport()
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Disconnected,
                     statusMessage = null,
@@ -1009,6 +1145,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnecting)
         if (disconnectWireGuardAndVerify()) {
             HardVpnConnectionCoordinator.markIdle()
+            stopWireGuardSessionSupport()
             _uiState.value = _uiState.value.copy(
                 phase = ConnectionPhase.Disconnected,
                 sessionStartedAt = 0L,
