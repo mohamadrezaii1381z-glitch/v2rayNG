@@ -172,7 +172,7 @@ object AngConfigManager {
                 else -> {}
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to share config for GUID: $guid", e)
+            LogUtil.e(AppConfig.TAG, "Failed to share config", e)
             return ""
         }
     }
@@ -505,7 +505,7 @@ object AngConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
+            // Subscription URLs are credentials: they are never logged.
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
@@ -565,7 +565,7 @@ object AngConfigManager {
                 // Replaced on every successful update so the box disappears if the panel stops sending the headers.
                 it.subscription.usageInfo = usageInfo
                 MmkvManager.encodeSubscription(it.guid, it.subscription)
-                LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
+                LogUtil.i(AppConfig.TAG, "Subscription updated: $count configs")
                 return SubscriptionUpdateResult(
                     configCount = count,
                     successCount = 1

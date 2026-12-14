@@ -30,7 +30,6 @@ import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
 import com.v2ray.ang.service.NetworkMonitor
 import com.v2ray.ang.util.LogUtil
-import com.v2ray.ang.util.SafeDisplayText
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -139,11 +138,8 @@ object CoreServiceManager {
         val guid = MmkvManager.getSelectServer() ?: error("No server selected")
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
-        // Remarks are remote, untrusted text: strip identifiers before they reach logcat.
-        LogUtil.i(
-            AppConfig.TAG,
-            "StartCore-Manager: Starting core loop for ${SafeDisplayText.sanitize(config.remarks)}",
-        )
+        // Remarks are remote, untrusted text and are deliberately not logged at all.
+        LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
         // Never log configuration contents: they carry server addresses, ports and
         // credentials. The length keeps the debug value without the data.
@@ -504,7 +500,7 @@ object CoreServiceManager {
             }
 
             if (destIP.isBlank() || destPort == 0L) {
-                LogUtil.d(AppConfig.TAG, "ProcessFinder: Find $network connection from $srcIP:$srcPort to :$destPort, (no dest)")
+                LogUtil.d(AppConfig.TAG, "ProcessFinder: $network connection without destination")
                 return -1L
             }
 
@@ -514,7 +510,7 @@ object CoreServiceManager {
                     InetSocketAddress(srcIP, srcPort.toInt()),
                     InetSocketAddress(destIP, destPort.toInt())
                 ).toLong()
-                LogUtil.d(AppConfig.TAG, "ProcessFinder: Find $network connection from $srcIP:$srcPort to $destIP:$destPort, uid=$uid")
+                LogUtil.d(AppConfig.TAG, "ProcessFinder: $network connection resolved, uid=$uid")
                 //LogUtil.d(AppConfig.TAG, "ProcessFinder: Find $network connection from $srcIP:$srcPort to $destIP:$destPort, uid=$uid,${PackageUidResolver.uidToPackageName(uid.toString())}")
 
                 uid

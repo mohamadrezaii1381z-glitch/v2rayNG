@@ -127,13 +127,13 @@ class UserAssetViewModel(application: Application) : BaseViewModel(application) 
                 )
             ) {
                 if (!replaceAssetFile(targetTemp, target)) {
-                    LogUtil.e(AppConfig.TAG, "Failed to replace geo file: ${item.remarks}")
+                    LogUtil.e(AppConfig.TAG, "Failed to replace geo file")
                     return false
                 }
                 return true
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to download geo file: ${item.remarks}", e)
+            LogUtil.e(AppConfig.TAG, "Failed to download geo file", e)
         }
         return false
     }

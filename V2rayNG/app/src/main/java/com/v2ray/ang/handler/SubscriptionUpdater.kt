@@ -104,12 +104,12 @@ object SubscriptionUpdater {
         val rw = RemoteWorkManager.getInstance(context)
         if (!subItem.autoUpdate) {
             cancelOne(context, subId)
-            LogUtil.d(AppConfig.TAG, "SubscriptionUpdater: cancelled task for ${subItem.remarks}")
+            LogUtil.d(AppConfig.TAG, "SubscriptionUpdater: cancelled task")
             return
         }
 
         if (subItem.url.isEmpty()) {
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: url isEmpty for ${subItem.remarks}, skip")
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: url isEmpty, skip")
             return
         }
 
@@ -169,7 +169,7 @@ object SubscriptionUpdater {
         @SuppressLint("MissingPermission")
         override suspend fun doWork(): Result {
             val subId = inputData.getString(KEY_SUB_ID)
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater update starting via Service: $subId")
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater update starting via Service")
 
             if (subId.isNullOrEmpty()) {
                 LogUtil.w(AppConfig.TAG, "SubscriptionUpdater: missing subId in worker input")
