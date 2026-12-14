@@ -17,7 +17,9 @@ import java.io.ByteArrayInputStream
 class WireGuardParserCompatibilityTest {
 
     private fun parse(text: String): Config =
-        Config.parse(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
+        Config.parse(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8))).also {
+            com.v2ray.ang.ui.hardvpn.data.WireGuardBackendValidation.validate(it)
+        }
 
     private val amneziaConfig = """
         [Interface]
@@ -99,7 +101,11 @@ class WireGuardParserCompatibilityTest {
         assertEquals(4, parsed.`interface`.dnsServers.size)
         assertEquals(parsed, parse(parsed.toAwgQuickString()))
         val uapi = parsed.toAwgUserspaceString().lines()
-        for (field in listOf("jc=3", "jmin=1", "jmax=3", "s1=0", "s2=0", "h1=1", "h2=2", "h3=3", "h4=4")) {
+        // Official Android setters represent zero padding as Optional.empty;
+        // omission is native zero. Original S1/S2 lines remain in encrypted text.
+        assertEquals(0, parsed.`interface`.initPacketJunkSize.orElse(0))
+        assertEquals(0, parsed.`interface`.responsePacketJunkSize.orElse(0))
+        for (field in listOf("jc=3", "jmin=1", "jmax=3", "h1=1", "h2=2", "h3=3", "h4=4")) {
             assertTrue(field in uapi)
         }
         val dir = java.nio.file.Files.createTempDirectory("awg-import").toFile()
@@ -116,26 +122,138 @@ class WireGuardParserCompatibilityTest {
 
     @Test
     fun optionalModernAmneziaFieldsSurviveOfficialParserAndNativeSerialization() {
+        // Generator index.html: AMNEZIA15_SETS[4].i2, copied exactly.
+        // I3-I5 presets are empty; their editable inputs accept this same chain grammar.
+        // Go obf.go/newBytesObf/newRandObf implement <b 0xHEX><r LENGTH>.
+        val chain = "<b 0x7b2ae6fc5944ff7892><r 53>"
         val fields = listOf(
-            "I1 = <b 0x01020304>", "I2 = <b 0x05060708>", "I3 = <b 0x090a0b0c>",
-            "I4 = <b 0x0d0e0f10>", "I5 = <b 0x11121314>",
-            "ContentPaddingAddition = 16", "MaxHandshakeAttempts = 10",
-            "KeepaliveTimeout = 10", "RejectAfterTime = 180", "RekeyAfterTime = 120",
-            "RekeyTimeout = 5", "RandomTrailers = true", "DisableCookies = true",
+            "S3 = 8", "S4 = 16",
+            "I1 = $chain", "I2 = $chain", "I3 = $chain", "I4 = $chain", "I5 = $chain",
+            // Exact generator 3.0 defaults and 3.1 output spelling.
+            "ContentPaddingAddition = 27-97", "MaxHandshakeAttempts = 18-26",
+            "KeepaliveTimeout = 9-16", "RejectAfterTime = 171-196", "RekeyAfterTime = 116-131",
+            "RekeyTimeout = 6-9", "RandomTrailers = on", "DisableCookies = on",
         )
         for ((count, min, max) in listOf(Triple(3, 1, 3), Triple(5, 10, 40), Triple(7, 12, 48))) {
             val text = amneziaConfig.replace("Jc = 4", "Jc = $count")
                 .replace("Jmin = 40", "Jmin = $min").replace("Jmax = 70", "Jmax = $max")
                 .replace("[Peer]", fields.joinToString("\n") + "\n\n[Peer]")
             val parsed = parse(text)
-            assertEquals(parsed, parse(parsed.toAwgQuickString()))
-            val native = parsed.toAwgUserspaceString()
-            for (key in listOf("i1", "i2", "i3", "i4", "i5", "content_padding_addition",
-                "max_handshake_attempts", "keepalive_timeout", "reject_after_time",
-                "rekey_after_time", "rekey_timeout", "random_trailers", "disable_cookies")) {
-                assertTrue(native.lines().any { it.startsWith("$key=") }, "missing native field: $key")
+            val iface = parsed.`interface`
+            assertEquals(count, iface.junkPacketCount.get())
+            assertEquals(min, iface.junkPacketMinSize.get())
+            assertEquals(max, iface.junkPacketMaxSize.get())
+            assertEquals(8, iface.cookieReplyPacketJunkSize.get())
+            assertEquals(16, iface.transportPacketJunkSize.get())
+            for (value in listOf(iface.specialJunkI1, iface.specialJunkI2, iface.specialJunkI3,
+                iface.specialJunkI4, iface.specialJunkI5)) assertEquals(chain, value.get())
+            assertEquals("27-97", iface.contentPaddingAddition.get())
+            assertEquals("18-26", iface.maxHandshakeAttempts.get())
+            assertEquals("9-16", iface.keepaliveTimeout.get())
+            assertEquals("171-196", iface.rejectAfterTime.get())
+            assertEquals("116-131", iface.rekeyAfterTime.get())
+            assertEquals("6-9", iface.rekeyTimeout.get())
+            assertEquals("on", iface.randomTrailers.get())
+            assertEquals("on", iface.disableCookies.get())
+            val quick = parsed.toAwgQuickString()
+            for (field in fields) assertTrue(field in quick.lines(), "lost quick field: $field")
+            assertEquals(parsed, parse(quick))
+            val native = parsed.toAwgUserspaceString().lines()
+            for (field in listOf("jc=$count", "jmin=$min", "jmax=$max", "s3=8", "s4=16",
+                "i1=$chain", "i2=$chain", "i3=$chain", "i4=$chain", "i5=$chain",
+                "content_padding_addition=27-97", "max_handshake_attempts=18-26",
+                "keepalive_timeout=9-16", "reject_after_time=171-196", "rekey_after_time=116-131",
+                "rekey_timeout=6-9", "random_trailers=1", "disable_cookies=1")) {
+                assertTrue(field in native, "missing or changed native field: $field")
             }
         }
+    }
+
+    @Test
+    fun headerRangesPreserveExactValuesInModelQuickAndUapi() {
+        // Pinned Go README: decimal uint32 scalar or x-y with x <= y.
+        // The generator emits scalar defaults; ranges are an official backend extension.
+        for (headers in listOf(
+            listOf("1", "2", "3", "4"),
+            listOf("123-456", "1000-1999", "2000-2999", "3000-3999"),
+            listOf("4294967295", "1000-1000", "2000-2999", "3000"),
+        )) {
+            var text = amneziaConfig
+            for ((index, old) in listOf("123456789", "234567890", "345678901", "456789012").withIndex()) {
+                text = text.replace("H${index + 1} = $old", "H${index + 1} = ${headers[index]}")
+            }
+            val config = parse(text)
+            val iface = config.`interface`
+            assertEquals(headers, listOf(iface.initPacketMagicHeader.get(), iface.responsePacketMagicHeader.get(),
+                iface.underloadPacketMagicHeader.get(), iface.transportPacketMagicHeader.get()))
+            for ((index, value) in headers.withIndex()) {
+                assertTrue("H${index + 1} = $value" in config.toAwgQuickString().lines())
+                assertTrue("h${index + 1}=$value" in config.toAwgUserspaceString().lines())
+            }
+            assertEquals(config, parse(config.toAwgQuickString()))
+        }
+    }
+
+    @Test
+    fun headerProtectionKeyUsesBase64InQuickAndHexInNativeConfig() {
+        // Not emitted by the generator. Official support requires all S paddings >=12.
+        val synthetic = ByteArray(32) { it.toByte() }
+        val base64 = java.util.Base64.getEncoder().encodeToString(synthetic)
+        val hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        val text = amneziaConfig.replace("[Peer]",
+            "S3 = 16\nS4 = 16\nHeaderProtectionKey = $base64\n\n[Peer]")
+        val config = parse(text)
+        assertEquals(base64, config.`interface`.headerProtectionKey.get().toBase64())
+        assertEquals(hex, config.`interface`.headerProtectionKey.get().toHex())
+        assertTrue("HeaderProtectionKey = $base64" in config.toAwgQuickString().lines())
+        assertTrue("header_protection_key=$hex" in config.toAwgUserspaceString().lines())
+        assertEquals(config, parse(config.toAwgQuickString()))
+    }
+
+    @Test
+    fun malformedBackendValuesAreRejectedAfterOfficialParsingBeforePersistence() {
+        fun withField(field: String) = amneziaConfig.replace("[Peer]", "$field\n\n[Peer]")
+        for (name in listOf("H1", "H2", "H3", "H4", "ContentPaddingAddition", "MaxHandshakeAttempts",
+            "KeepaliveTimeout", "RejectAfterTime", "RekeyAfterTime", "RekeyTimeout")) {
+            for (bad in listOf("-1", "4294967296", "9999999999999999999999999", "10-9", "1-2-3", "1-", "x")) {
+                assertThrows(IllegalArgumentException::class.java) { parse(withField("$name = $bad")) }
+            }
+        }
+        for (slot in 1..5) for (bad in listOf("<>", "<b>", "<b 0x1>", "<b 0xzz>",
+            "<r x>", "<r -1>", "<rc>", "<rd 2147483648>", "<dz x>", "<unknown 1>", "<t")) {
+            assertThrows(IllegalArgumentException::class.java) { parse(withField("I$slot = $bad")) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { parse(withField("H2 = 123456789")) }
+        assertThrows(IllegalArgumentException::class.java) { parse(withField("S4 = 65536")) }
+        val key = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 1 })
+        assertThrows(IllegalArgumentException::class.java) { parse(withField("HeaderProtectionKey = $key")) }
+    }
+
+    @Test
+    fun allTimingAndPaddingRangesAcceptScalarBoundariesWithoutRewriting() {
+        for (name in listOf("ContentPaddingAddition", "MaxHandshakeAttempts", "KeepaliveTimeout",
+            "RejectAfterTime", "RekeyAfterTime", "RekeyTimeout")) {
+            for (value in listOf("0", "4294967295", "1-1", "0-4294967295")) {
+                val config = parse(amneziaConfig.replace("[Peer]", "$name = $value\n\n[Peer]"))
+                assertTrue("$name = $value" in config.toAwgQuickString().lines())
+                assertEquals(config, parse(config.toAwgQuickString()))
+            }
+        }
+    }
+
+    @Test
+    fun nativeChainPermissivenessAndAllEightTagsArePreserved() {
+        // Go newObfChain scans tags, ignores text outside them and extra words;
+        // t/d/ds builders ignore their argument. Preserve those upstream choices.
+        val chain = "prefix<b 0xAbCd extra><r +3><rc 0><rd 2><t ignored><d><ds><dz 2>suffix"
+        for (slot in 1..5) {
+            val config = parse(amneziaConfig.replace("[Peer]", "I$slot = $chain\n\n[Peer]"))
+            assertTrue("i$slot=$chain" in config.toAwgUserspaceString().lines())
+            assertEquals(config, parse(config.toAwgQuickString()))
+        }
+        // No '<' means no chain in upstream, not a parse error.
+        val ignored = parse(amneziaConfig.replace("[Peer]", "I1 = ignored text\n\n[Peer]"))
+        assertEquals("ignored text", ignored.`interface`.specialJunkI1.get())
     }
 
     @Test
