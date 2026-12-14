@@ -130,6 +130,24 @@ class WireGuardEngine(context: Context) {
         return lastHandshakeSeconds() > 0L
     }
 
+    /**
+     * True when any peer of [configText] configures a positive
+     * PersistentKeepalive (a range counts when its lower bound is positive).
+     *
+     * The engine initiates a handshake on its own only for such peers:
+     * amnezia-go `device.go` `upLocked()` calls `peer.Start()` for everyone but
+     * `SendKeepalive()` only when `persistentKeepaliveInterval` is non-zero,
+     * and `device/peer.go` `Start()` itself sends nothing. An idle tunnel
+     * without keepalive therefore never handshakes on its own — callers use
+     * this to decide whether first-handshake silence is a failure or the
+     * normal state of a valid idle tunnel.
+     */
+    fun hasPersistentKeepalive(configText: String): Boolean = parse(configText).peers.any { peer ->
+        val value = peer.persistentKeepalive.orElse(null)
+        val lowerBound = value?.split('-')?.firstOrNull()?.trim()?.toIntOrNull()
+        lowerBound != null && lowerBound > 0
+    }
+
     /** Cumulative tunnel traffic straight from the engine's UAPI counters. */
     data class TrafficTotals(val rx: Long, val tx: Long)
 

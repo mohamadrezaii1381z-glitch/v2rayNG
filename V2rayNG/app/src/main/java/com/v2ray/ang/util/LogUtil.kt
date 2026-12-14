@@ -52,17 +52,28 @@ object LogUtil {
         return priority >= minPriority()
     }
 
+    /**
+     * The single Logcat funnel. Throwable output is redacted centrally here:
+     * exception messages routinely embed hostnames, URLs and IPs
+     * (UnknownHostException, SSLException, SocketException, ...) and a raw
+     * stack trace would print them verbatim. Log the exception class and the
+     * sanitized message instead — every LogUtil caller inherits the policy.
+     */
     private fun log(priority: Int, tag: String, message: String, throwable: Throwable? = null) {
         if (!isEnabled(priority)) return
 
-        when {
-            throwable == null -> Log.println(priority, tag, message)
-            priority >= Log.ERROR -> Log.e(tag, message, throwable)
-            priority == Log.WARN -> Log.w(tag, message, throwable)
-            priority == Log.INFO -> Log.i(tag, message, throwable)
-            priority == Log.DEBUG -> Log.d(tag, message, throwable)
-            else -> Log.v(tag, message, throwable)
+        val line = if (throwable == null) {
+            message
+        } else {
+            val reason = SafeDisplayText.sanitize(throwable.message)
+            val detail = if (reason.isEmpty()) {
+                throwable.javaClass.name
+            } else {
+                "${throwable.javaClass.name}: $reason"
+            }
+            "$message | $detail"
         }
+        Log.println(priority, tag, line)
     }
 
     fun d(tag: String = AppConfig.TAG, message: String) = log(Log.DEBUG, tag, message)

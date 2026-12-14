@@ -37,7 +37,7 @@ object SpeedtestManager {
         } catch (e: UnknownHostException) {
             LogUtil.e(AppConfig.TAG, "Unknown host", e)
         } catch (e: IOException) {
-            LogUtil.e(AppConfig.TAG, "socketConnectTime IOException: ${e.message}")
+            LogUtil.e(AppConfig.TAG, "socketConnectTime IOException", e)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to establish socket connection", e)
         } finally {

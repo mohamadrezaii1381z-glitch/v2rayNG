@@ -178,3 +178,9 @@ constraint), logically ordered commits as listed in §6; merge as one PR in
 its normal merge order. Links: milestone
 `https://github.com/mohamadrezaii1381z-glitch/v2rayNG/milestone/1`,
 PR — see the delivery message for this branch.
+### Final corrective pass (same PR, one follow-up commit)
+Handshake policy splits on PersistentKeepalive per pinned amnezia-go `device.go` upLocked /
+`peer.go` Start: keepalive ⇒ 30 s bound with teardown; none ⇒ Connecting/Waiting unbounded watch,
+Connected only on a real handshake, idle tunnels kept. Windows recipe uses a temp LF copy of the
+runtime diff + root `.gitattributes` (eol=lf); LogUtil redacts Throwable messages centrally;
+non-hardvpn PR files re-checked log-line-only (notification title sanitization = §7 mandate).
