@@ -106,6 +106,7 @@ index 9b9c081f..3021d169 100644
  	[ -f "$@" ] && exit 0; \
 -	tar -C "$(dir $@)" --strip-components=1 -xzf "$^" && \
 +	$(EXTRACT_GO) && \
- 	patch -p1 -f -N -r- -d "$(dir $@)" < goruntime-boottime-over-monotonic.diff && \
+-	patch -p1 -f -N -r- -d "$(dir $@)" < goruntime-boottime-over-monotonic.diff && \
++	tr -d "\r" < goruntime-boottime-over-monotonic.diff | patch -p1 -f -N -r- -d "$(dir $@)" && \
  	touch "$@"'
  
