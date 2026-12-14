@@ -47,7 +47,8 @@ fun WireGuardScreen(
     onDestination: (HardVpnDestination) -> Unit,
 ) {
     var profileName by rememberSaveable { mutableStateOf("") }
-    var configText by rememberSaveable { mutableStateOf("") }
+    // Private keys must not enter saved-instance state. Keep failed imports editable.
+    var configText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<WgProfileUi?>(null) }
 
     deleteTarget?.let { target ->
@@ -123,7 +124,6 @@ fun WireGuardScreen(
                             text = if (state.wireGuard.importing) "Validating…" else "Import profile",
                             onClick = {
                                 onImport(profileName, configText)
-                                configText = ""
                             },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = configText.isNotBlank() && !state.wireGuard.importing,

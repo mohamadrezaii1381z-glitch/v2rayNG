@@ -1023,6 +1023,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
      * projection (name + metadata) — never the configuration contents.
      */
     fun importWireGuardConfig(name: String, configText: String) {
+        if (_uiState.value.wireGuard.importing) return
         val summary = WireGuardConfigSupport.summarize(configText)
         if (summary.error != null) {
             showBanner(summary.error, isError = true)
@@ -1035,20 +1036,23 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             val valid = withContext(Dispatchers.IO) {
                 runCatching { wireGuardEngine.parse(configText) }.isSuccess
             }
-            _uiState.value = _uiState.value.copy(
-                wireGuard = _uiState.value.wireGuard.copy(importing = false)
-            )
             if (!valid) {
+                _uiState.value = _uiState.value.copy(
+                    wireGuard = _uiState.value.wireGuard.copy(importing = false)
+                )
                 showBanner("The AmneziaWG engine rejected this configuration", isError = true)
                 return@launch
             }
             val saved = withContext(Dispatchers.IO) {
                 repository.saveWireGuardProfile(name, configText, summary)
             }
+            _uiState.value = _uiState.value.copy(
+                wireGuard = _uiState.value.wireGuard.copy(importing = false)
+            )
             refreshWireGuard()
             showBanner(
-                if (saved != null) "WireGuard profile imported" else "Profile could not be saved",
-                isError = saved == null,
+                saved.error ?: "WireGuard profile imported",
+                isError = saved.profile == null,
             )
         }
     }

@@ -3,7 +3,6 @@ package com.v2ray.ang.ui.hardvpn.data
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -26,9 +25,13 @@ object WireGuardCrypto {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
     fun encrypt(key: SecretKey, plaintext: ByteArray): ByteArray {
-        val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
+        // Android Keystore keys require randomized encryption by default. Supplying
+        // an IV here is rejected even if it came from SecureRandom. Let the
+        // provider generate it; retain the existing version-1 on-disk format.
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        check(iv.size == IV_BYTES) { "Unsupported GCM IV length" }
         val ciphertext = cipher.doFinal(plaintext)
         return byteArrayOf(VERSION) + iv + ciphertext
     }

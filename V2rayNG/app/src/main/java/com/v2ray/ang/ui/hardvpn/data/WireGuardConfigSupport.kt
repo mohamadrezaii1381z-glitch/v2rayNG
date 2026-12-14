@@ -19,7 +19,12 @@ object WireGuardConfigSupport {
         val error: String?,
     )
 
-    private val AMNEZIA_KEYS = setOf("jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4")
+    private val AMNEZIA_KEYS = setOf(
+        "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4",
+        "i1", "i2", "i3", "i4", "i5", "headerprotectionkey", "contentpaddingaddition",
+        "maxhandshakeattempts", "keepalivetimeout", "rejectaftertime", "rekeyaftertime",
+        "rekeytimeout", "randomtrailers", "disablecookies",
+    )
 
     fun summarize(text: String): Summary {
         if (text.isBlank()) return Summary(0, false, "Configuration is empty")
@@ -41,7 +46,8 @@ object WireGuardConfigSupport {
         }
 
         for (rawLine in text.lineSequence()) {
-            val line = rawLine.trim()
+            // Match Config.parse: '#' comments may follow section headers too.
+            val line = rawLine.substringBefore('#').trim()
             if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) continue
             when {
                 line.equals("[Interface]", ignoreCase = true) -> {

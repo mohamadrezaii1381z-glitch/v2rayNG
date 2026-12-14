@@ -484,9 +484,8 @@ class HardVpnRepository(private val app: AngApplication) {
         }.getOrDefault(emptyList())
     }
 
-    private fun storeWireGuardProfiles(profiles: List<WgProfileUi>) {
+    private fun storeWireGuardProfiles(profiles: List<WgProfileUi>): Boolean =
         MmkvManager.encodeSettings(WG_PROFILES, JsonUtil.toJson(profiles.toTypedArray()))
-    }
 
     /**
      * Encrypted configuration store: private keys are only ever persisted as
@@ -498,8 +497,10 @@ class HardVpnRepository(private val app: AngApplication) {
         }
     }
 
-    /** Saves an already engine-validated configuration and returns its profile projection. */
-    fun saveWireGuardProfile(name: String, configText: String, summary: WireGuardConfigSupport.Summary): WgProfileUi? {
+    data class WireGuardSaveResult(val profile: WgProfileUi? = null, val error: String? = null)
+
+    /** Fixed stage diagnostics only: exception messages may contain sensitive input. */
+    fun saveWireGuardProfile(name: String, configText: String, summary: WireGuardConfigSupport.Summary): WireGuardSaveResult {
         val id = UUID.randomUUID().toString()
         val profile = WgProfileUi(
             id = id,
@@ -507,13 +508,18 @@ class HardVpnRepository(private val app: AngApplication) {
             peerCount = summary.peerCount,
             isAmnezia = summary.isAmnezia,
         )
+        var error = "Secure configuration storage is unavailable. Unlock your device and retry."
         return try {
             wireGuardStore.save(id, configText)
-            storeWireGuardProfiles(listOf(profile) + wireGuardProfiles())
-            profile
+            error = "The profile list could not be stored. Check available device storage and retry."
+            check(storeWireGuardProfiles(listOf(profile) + wireGuardProfiles())) {
+                "WireGuard profile index write failed"
+            }
+            WireGuardSaveResult(profile = profile)
         } catch (e: Exception) {
-            wireGuardStore.delete(id)
-            null
+            // Cleanup failure must not hide the original stage or escape into the UI.
+            runCatching { wireGuardStore.delete(id) }
+            WireGuardSaveResult(error = error)
         }
     }
 
