@@ -30,6 +30,7 @@ import com.v2ray.ang.service.DialerNativeService
 import com.v2ray.ang.service.DialerWebviewService
 import com.v2ray.ang.service.NetworkMonitor
 import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.SafeDisplayText
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -138,9 +139,15 @@ object CoreServiceManager {
         val guid = MmkvManager.getSelectServer() ?: error("No server selected")
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
-        LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
+        // Remarks are remote, untrusted text: strip identifiers before they reach logcat.
+        LogUtil.i(
+            AppConfig.TAG,
+            "StartCore-Manager: Starting core loop for ${SafeDisplayText.sanitize(config.remarks)}",
+        )
         val result = CoreConfigManager.getV2rayConfig(service, guid)
-        LogUtil.d(AppConfig.TAG, result.content)
+        // Never log configuration contents: they carry server addresses, ports and
+        // credentials. The length keeps the debug value without the data.
+        LogUtil.d(AppConfig.TAG, "Core config built (${result.content.length} chars)")
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
