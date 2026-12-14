@@ -67,7 +67,9 @@ class WireGuardEngine(context: Context) {
      * @throws Exception (BadConfigException/ParseException/IOException) when invalid.
      */
     fun parse(configText: String): Config =
-        Config.parse(ByteArrayInputStream(configText.toByteArray(Charsets.UTF_8)))
+        Config.parse(ByteArrayInputStream(configText.toByteArray(Charsets.UTF_8))).also {
+            WireGuardBackendValidation.validate(it)
+        }
 
     /** Brings the tunnel up with [configText]; returns the resulting state as [TunnelState]. */
     fun connect(configText: String): TunnelState {
