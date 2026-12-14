@@ -37,9 +37,12 @@ jobs:
           --channel=0 \
           --install "ndk;30.0.16248370"
         echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> $GITHUB_ENV
-        sed -i '10i\
-        \
-            ndkVersion = "30.0.16248370"' ${{ github.workspace }}/V2rayNG/app/build.gradle.kts
+        # Insert ndkVersion INSIDE the android { } block, anchored on the block
+        # opener instead of a line number. The previous form ('10i') inserted
+        # the assignment before line 10, which is inside plugins { }, a Kotlin
+        # DSL error that would have failed the main Gradle build as soon as it
+        # ran (it never ran while the AmneziaWG step failed first).
+        sed -i '/^android {$/a\    ndkVersion = "30.0.16248370"' ${{ github.workspace }}/V2rayNG/app/build.gradle.kts
 
     - name: Restore cached libhevtun
       id: cache-libhevtun-restore
@@ -85,22 +88,40 @@ jobs:
       with:
         go-version: '1.25.x'
 
-    - name: Build AmneziaWG tunnel AAR
-      run: |
-        echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
-          --install "platforms;android-36" "ndk;26.1.10909125"
-        pushd ${{ github.workspace }}/amneziawg-android
-        chmod 755 gradlew
-        ./gradlew :tunnel:assembleRelease
-        popd
-        cp ${{ github.workspace }}/amneziawg-android/tunnel/build/outputs/aar/tunnel-release.aar \
-          ${{ github.workspace }}/V2rayNG/app/libs/amneziawg-tunnel.aar
-
+    # Pin the JVM BEFORE any nested Gradle invocation. amneziawg-android uses
+    # Gradle 8.13, which cannot run on the ubuntu-latest default JDK (Ubuntu
+    # 26.04 images ship Java 25; Gradle 8.x supports up to Java 23, Java 24
+    # arrived in Gradle 8.14 and Java 25 in Gradle 9.1.0): without this pin the
+    # nested build dies during configuration with only the bare version string
+    # in the log. Same pin as the Windows workflow (temurin 21).
     - name: Setup Java
       uses: actions/setup-java@v6.2.0
       with:
         distribution: 'temurin'
         java-version: '21'
+
+    - name: Build AmneziaWG tunnel AAR
+      shell: bash
+      run: |
+        echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+          --install "platforms;android-36" "ndk;26.1.10909125"
+        pushd ${{ github.workspace }}/amneziawg-android
+        chmod 755 gradlew
+        set +e
+        ./gradlew :tunnel:assembleRelease --stacktrace > awg-ci-build.log 2>&1
+        code=$?
+        set -e
+        popd
+        if [ "$code" -ne 0 ]; then
+          # Surface the failure as annotations (job logs are not always
+          # downloadable) and print the tail for the step log itself.
+          grep -E "FAILURE|What went wrong|Execution failed|Unsupported class file|major version|error:|Error|CMake|ninja|Unresolved|Caused by" amneziawg-android/awg-ci-build.log | head -n 40 \
+            | while IFS= read -r line; do echo "::error::${line:0:250}"; done || true
+          tail -n 40 amneziawg-android/awg-ci-build.log
+          exit "$code"
+        fi
+        cp ${{ github.workspace }}/amneziawg-android/tunnel/build/outputs/aar/tunnel-release.aar \
+          ${{ github.workspace }}/V2rayNG/app/libs/amneziawg-tunnel.aar
 
     - name: Decode Keystore
       uses: timheuer/base64-to-file@v2.0.0
