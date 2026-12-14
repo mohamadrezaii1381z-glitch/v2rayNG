@@ -19,6 +19,7 @@ import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.ui.main.MainActivity
 import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.SafeDisplayText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,7 +94,12 @@ object NotificationManager {
 
         mBuilder = NotificationCompat.Builder(service, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
-            .setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))
+            // Remarks are remote, untrusted text: strip URLs, domains, addresses
+            // and UUIDs before they can reach the notification shade.
+            .setContentTitle(
+                SafeDisplayText.sanitize(currentConfig?.remarks)
+                    .ifEmpty { service.getString(R.string.app_name) }
+            )
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setShowWhen(false)

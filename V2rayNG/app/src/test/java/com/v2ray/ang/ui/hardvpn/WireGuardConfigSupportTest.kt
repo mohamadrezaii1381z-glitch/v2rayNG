@@ -85,4 +85,47 @@ class WireGuardConfigSupportTest {
         assertEquals("Missing [Peer] section", WireGuardConfigSupport.summarize(noPeer).error)
     }
 
+    @Test
+    fun everyPeerMustHaveAPublicKeyNotJustTheLastOne() {
+        val firstPeerMissingKey = amnezia.replace(
+            "PublicKey = ZZZZYYYYXXXXWWWWVVVVUUUUTTTTSSSSRRRRQQQQPP0=",
+            "NotThePublicKey = dummy",
+        )
+        assertEquals(
+            "Missing PublicKey in [Peer]",
+            WireGuardConfigSupport.summarize(firstPeerMissingKey).error,
+        )
+
+        val lastPeerMissingKey = amnezia.replace(
+            "PublicKey = MMMMNNNNOOOOPPPPQQQQRRRRSSSSTTTTUUUUVVVVWW0=",
+            "NotThePublicKey = dummy",
+        )
+        assertEquals(
+            "Missing PublicKey in [Peer]",
+            WireGuardConfigSupport.summarize(lastPeerMissingKey).error,
+        )
+    }
+
+    @Test
+    fun endpointIsRequiredSomewhereButNotInEveryPeer() {
+        // A last peer without an Endpoint (e.g. a LAN peer) is fine while an
+        // earlier peer names the server.
+        val lanLastPeer = amnezia.replace(
+            "Endpoint = backup.example.com:51820",
+            "PersistentKeepalive = 25",
+        )
+        val lanSummary = WireGuardConfigSupport.summarize(lanLastPeer)
+        assertNull(lanSummary.error)
+        assertEquals(2, lanSummary.peerCount)
+
+        // No Endpoint anywhere can never connect, so it is still rejected.
+        val noEndpoints = amnezia
+            .replace("Endpoint = vpn.example.com:51820", "PersistentKeepalive = 25")
+            .replace("Endpoint = backup.example.com:51820", "PersistentKeepalive = 25")
+        assertEquals(
+            "Missing Endpoint in [Peer]",
+            WireGuardConfigSupport.summarize(noEndpoints).error,
+        )
+    }
+
 }

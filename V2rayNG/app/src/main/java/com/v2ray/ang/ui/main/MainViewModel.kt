@@ -732,7 +732,7 @@ class MainViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to load selected group: $id", error)
+                LogUtil.e(AppConfig.TAG, "Failed to load selected group", error)
             }
         }
     }

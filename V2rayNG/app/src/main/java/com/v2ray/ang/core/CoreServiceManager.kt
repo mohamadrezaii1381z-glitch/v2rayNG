@@ -138,9 +138,12 @@ object CoreServiceManager {
         val guid = MmkvManager.getSelectServer() ?: error("No server selected")
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
-        LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
+        // Remarks are remote, untrusted text and are deliberately not logged at all.
+        LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
-        LogUtil.d(AppConfig.TAG, result.content)
+        // Never log configuration contents: they carry server addresses, ports and
+        // credentials. The length keeps the debug value without the data.
+        LogUtil.d(AppConfig.TAG, "Core config built (${result.content.length} chars)")
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
@@ -497,7 +500,7 @@ object CoreServiceManager {
             }
 
             if (destIP.isBlank() || destPort == 0L) {
-                LogUtil.d(AppConfig.TAG, "ProcessFinder: Find $network connection from $srcIP:$srcPort to :$destPort, (no dest)")
+                LogUtil.d(AppConfig.TAG, "ProcessFinder: $network connection without destination")
                 return -1L
             }
 
@@ -507,7 +510,7 @@ object CoreServiceManager {
                     InetSocketAddress(srcIP, srcPort.toInt()),
                     InetSocketAddress(destIP, destPort.toInt())
                 ).toLong()
-                LogUtil.d(AppConfig.TAG, "ProcessFinder: Find $network connection from $srcIP:$srcPort to $destIP:$destPort, uid=$uid")
+                LogUtil.d(AppConfig.TAG, "ProcessFinder: $network connection resolved, uid=$uid")
                 //LogUtil.d(AppConfig.TAG, "ProcessFinder: Find $network connection from $srcIP:$srcPort to $destIP:$destPort, uid=$uid,${PackageUidResolver.uidToPackageName(uid.toString())}")
 
                 uid

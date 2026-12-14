@@ -29,13 +29,15 @@ object WireGuardConfigSupport {
         var peers = 0
         var hasPrivateKey = false
         var peerHasPublicKey = false
-        var peerHasEndpoint = false
+        var everyPeerHasPublicKey = true
+        var anyPeerHasEndpoint = false
         var amnezia = false
 
+        // A [Peer] section that never showed a PublicKey is invalid — for every
+        // peer, not just the last one (the engine rejects such a config too, and
+        // the pre-check exists to say which part is wrong).
         fun closePeer() {
-            if (inPeer && (!peerHasPublicKey || !peerHasEndpoint)) {
-                // Recorded below via flags reset; validity decided after scan.
-            }
+            if (inPeer && !peerHasPublicKey) everyPeerHasPublicKey = false
         }
 
         for (rawLine in text.lineSequence()) {
@@ -49,7 +51,7 @@ object WireGuardConfigSupport {
                 line.equals("[Peer]", ignoreCase = true) -> {
                     closePeer()
                     inPeer = true; inInterface = false; peers++
-                    peerHasPublicKey = false; peerHasEndpoint = false
+                    peerHasPublicKey = false
                 }
                 else -> {
                     val key = line.substringBefore('=').trim().lowercase()
@@ -59,7 +61,7 @@ object WireGuardConfigSupport {
                         inInterface && key == "privatekey" -> hasPrivateKey = true
                         inInterface && key in AMNEZIA_KEYS -> amnezia = true
                         inPeer && key == "publickey" -> peerHasPublicKey = true
-                        inPeer && key == "endpoint" -> peerHasEndpoint = true
+                        inPeer && key == "endpoint" -> anyPeerHasEndpoint = true
                     }
                 }
             }
@@ -70,8 +72,11 @@ object WireGuardConfigSupport {
             !seenInterface -> "Missing [Interface] section"
             !hasPrivateKey -> "Missing PrivateKey in [Interface]"
             peers == 0 -> "Missing [Peer] section"
-            !peerHasPublicKey -> "Missing PublicKey in [Peer]"
-            !peerHasEndpoint -> "Missing Endpoint in [Peer]"
+            !everyPeerHasPublicKey -> "Missing PublicKey in [Peer]"
+            // The engine allows a peer without an Endpoint (e.g. a LAN peer behind
+            // the server), but a client configuration with no Endpoint anywhere can
+            // never connect, so at least one peer must name its server.
+            !anyPeerHasEndpoint -> "Missing Endpoint in [Peer]"
             else -> null
         }
         return Summary(peers, amnezia, error)

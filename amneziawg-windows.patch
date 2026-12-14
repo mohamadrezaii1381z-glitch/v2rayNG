@@ -85,7 +85,7 @@ index 9b9c081f..3021d169 100644
 +ifeq ($(GO_HOST_OS),windows)
 +EXTRACT_GO = rm -rf "$(dir $@)" "$(dir $@)../.go-$(GO_VERSION).unpack" && mkdir -p "$(dir $@)../.go-$(GO_VERSION).unpack" && /c/Windows/System32/tar.exe -C "$(dir $@)../.go-$(GO_VERSION).unpack" -xf "$^" && mv "$(dir $@)../.go-$(GO_VERSION).unpack/go" "$(dir $@)" && rmdir "$(dir $@)../.go-$(GO_VERSION).unpack"
 +else
-+EXTRACT_GO = tar -C "$(dir $@)" --strip-components=1 -xzf "$^"
++EXTRACT_GO = rm -rf "$(dir $@)" && mkdir -p "$(dir $@)" && tar -C "$(dir $@)" --strip-components=1 -xzf "$^"
 +endif
  
  default: $(DESTDIR)/libwg-go.so
@@ -97,8 +97,10 @@ index 9b9c081f..3021d169 100644
  	[ -f "$@" ] && exit 0; \
  	curl -o "$@.tmp" "https://dl.google.com/go/$(GO_TARBALL)" && \
  	echo "$(GO_HASH_$(GO_PLATFORM))  $@.tmp" | sha256sum -c && \
-@@ -39,9 +66,9 @@ $(GRADLE_USER_HOME)/caches/golang/$(GO_TARBALL):
+@@ -39,9 +66,13 @@ $(GRADLE_USER_HOME)/caches/golang/$(GO_TARBALL):
  
++# Normalize the runtime diff into a temp file under the build dir first: the
++# tracked diff is never modified, so a CRLF checkout cannot break patch(1).
  $(BUILDDIR)/go-$(GO_VERSION)/.prepared: $(GRADLE_USER_HOME)/caches/golang/$(GO_TARBALL)
  	mkdir -p "$(dir $@)"
 -	flock "$@.lock" -c ' \
@@ -106,6 +108,9 @@ index 9b9c081f..3021d169 100644
  	[ -f "$@" ] && exit 0; \
 -	tar -C "$(dir $@)" --strip-components=1 -xzf "$^" && \
 +	$(EXTRACT_GO) && \
- 	patch -p1 -f -N -r- -d "$(dir $@)" < goruntime-boottime-over-monotonic.diff && \
+-	patch -p1 -f -N -r- -d "$(dir $@)" < goruntime-boottime-over-monotonic.diff && \
++	tr -d "\r" < goruntime-boottime-over-monotonic.diff > "$(dir $@)goruntime-boottime-over-monotonic.diff.lf" && \
++	patch -p1 -f -N -r- -d "$(dir $@)" < "$(dir $@)goruntime-boottime-over-monotonic.diff.lf" && \
++	rm -f "$(dir $@)goruntime-boottime-over-monotonic.diff.lf" && \
  	touch "$@"'
  

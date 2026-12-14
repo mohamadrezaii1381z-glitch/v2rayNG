@@ -1,0 +1,10 @@
+# Build-consumed text must stay byte-identical across checkouts: Windows
+# core.autocrlf=true would otherwise CRLF-terminate the AmneziaWG patch inputs
+# and scripts. The amneziawg-windows.patch recipe additionally normalizes its
+# runtime diff into a temp file, so patch(1) never sees CRLF either way.
+*.patch text eol=lf
+*.diff text eol=lf
+*.sh text eol=lf
+gradlew text eol=lf
+Makefile text eol=lf
+*.mk text eol=lf

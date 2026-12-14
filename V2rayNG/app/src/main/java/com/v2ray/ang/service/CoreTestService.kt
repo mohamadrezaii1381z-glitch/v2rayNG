@@ -109,7 +109,7 @@ class CoreTestService : Service() {
     }
 
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int, requestId: String) {
-        LogUtil.i(AppConfig.TAG, "CoreTestService starting worker   subscription ${message.subscriptionId}")
+        LogUtil.i(AppConfig.TAG, "CoreTestService starting worker for subscription")
 
         val guidsList = when {
             message.serverGuids.isNotEmpty() -> message.serverGuids

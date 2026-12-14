@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AngApplication
+import com.v2ray.ang.service.WireGuardSessionService
 import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
 import com.v2ray.ang.ui.hardvpn.data.HardVpnConnectionCoordinator
 import com.v2ray.ang.ui.hardvpn.data.HardVpnEngine
@@ -117,6 +118,80 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             withContext(Dispatchers.IO) { engine.prepareGeoAssets() }
         }
+        reconcileWireGuardSession()
+    }
+
+    /**
+     * Adopts or clears the WireGuard session state on (re)launch.
+     *
+     * The engine and this UI live in the same process, so a tunnel can only
+     * still be UP when the process survived an activity teardown. The backend
+     * is queried directly — never inferred from stored flags — and:
+     *  - UP with a persisted profile id → adopt it honestly (handshake
+     *    confirmed → Connected; not yet → Connecting/"Waiting for first
+     *    handshake" with the handshake watch resumed; ownership marked; a
+     *    valid idle tunnel is never torn down just for lacking a handshake);
+     *  - anything else → clear the persisted id and ensure no stale session
+     *    notification survives, so the UI can never claim a dead tunnel.
+     */
+    private fun reconcileWireGuardSession() {
+        viewModelScope.launch {
+            val state = withContext(Dispatchers.IO) { wireGuardEngine.state() }
+            val persisted = repository.wireGuardActiveProfileId()
+            if (state == WireGuardEngine.TunnelState.UP && persisted != null) {
+                val configText = repository.wireGuardConfigText(persisted)
+                if (configText == null) {
+                    // Profile deleted underneath: an unattributable tunnel cannot
+                    // be presented honestly, so it is torn down through the backend.
+                    withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+                    repository.setWireGuardActiveProfileId(null)
+                    WireGuardSessionService.stop(app)
+                    return@launch
+                }
+                HardVpnConnectionCoordinator.markActive(ConnectionOwner.WireGuard)
+                WireGuardSessionService.start(app)
+                // Owns the operation slot: cancelConnection tears the adopted
+                // tunnel down and the handshake watch stops when superseded.
+                val operation = HardVpnConnectionCoordinator.nextOperation()
+                connectionOperation = operation
+                val handshaked = withContext(Dispatchers.IO) { wireGuardEngine.lastHandshakeSeconds() > 0L }
+                if (handshaked) {
+                    _uiState.value = _uiState.value.copy(
+                        phase = ConnectionPhase.Connected,
+                        statusMessage = null,
+                        // Start time of a predating session is unknown; 0 means exactly that.
+                        sessionStartedAt = 0L,
+                        wireGuard = _uiState.value.wireGuard.copy(activeProfileId = persisted),
+                    )
+                } else {
+                    // Established but unconfirmed: resume the wait — Connected only
+                    // after a real handshake, and a valid idle tunnel is kept.
+                    _uiState.value = _uiState.value.copy(
+                        phase = ConnectionPhase.Connecting,
+                        statusMessage = "Waiting for first handshake",
+                        sessionStartedAt = 0L,
+                        wireGuard = _uiState.value.wireGuard.copy(activeProfileId = persisted),
+                    )
+                    val keepaliveConfigured = withContext(Dispatchers.IO) {
+                        runCatching { wireGuardEngine.hasPersistentKeepalive(configText) }
+                            .getOrDefault(false)
+                    }
+                    if (keepaliveConfigured) {
+                        enforceHandshakeBound(operation)
+                    } else {
+                        watchFirstHandshake(operation)
+                    }
+                }
+            } else {
+                if (state == WireGuardEngine.TunnelState.UP) {
+                    // UP without a persisted owner: the single-owner rule wins, so
+                    // the tunnel is torn down through the real backend.
+                    withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+                }
+                if (persisted != null) repository.setWireGuardActiveProfileId(null)
+                WireGuardSessionService.stop(app)
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -149,9 +224,75 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+
+        // Backend-reported tunnel teardown (revocation by another VPN, engine
+        // service destruction): reflected immediately so the UI never keeps a
+        // stale Connected for a tunnel the backend already closed.
+        viewModelScope.launch {
+            wireGuardEngine.stateChanges.collect { state ->
+                if (state == WireGuardEngine.TunnelState.DOWN) onTunnelDownFromBackend()
+            }
+        }
+    }
+
+    /**
+     * The AmneziaWG backend reports the tunnel gone while this UI tracked it as
+     * Connecting/Connected. Ownership is released only now, the session support
+     * (persisted profile id + foreground notification) is cleared, and bumping
+     * the operation id invalidates any in-flight connect result so a late UP
+     * can never resurrect a tunnel the backend already closed.
+     */
+    private fun onTunnelDownFromBackend() {
+        if (_uiState.value.wireGuard.activeProfileId == null) return
+        val phase = _uiState.value.phase
+        // Error is included for the failed-confirm case: a late DOWN event is the
+        // confirmation that Error claimed was missing, so ownership can be released.
+        if (phase != ConnectionPhase.Connected &&
+            phase != ConnectionPhase.Connecting &&
+            phase != ConnectionPhase.Error
+        ) return
+        HardVpnConnectionCoordinator.nextOperation()
+        connectTimeoutJob?.cancel()
+        connectGuard.set(false)
+        HardVpnConnectionCoordinator.markIdle()
+        stopWireGuardSessionSupport()
+        _uiState.value = _uiState.value.copy(
+            phase = ConnectionPhase.Disconnected,
+            statusMessage = null,
+            sessionStartedAt = 0L,
+            wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
+        )
+        showBanner("The WireGuard tunnel stopped")
+    }
+
+    /**
+     * A daemon Running/StartSuccess report means Xray really is up; by the
+     * single-owner rule any tracked WireGuard session is over (the system
+     * revoked it when the new VPN established). Clear the WireGuard session
+     * bookkeeping first so a following backend DOWN event finds nothing to
+     * clear and cannot misreport the now-running Xray session as stopped.
+     */
+    private fun clearWireGuardSessionIfTracking() {
+        // Covers both the live UI state and a persisted id from a session this
+        // ViewModel has not adopted yet (relaunch racing the register reply).
+        if (_uiState.value.wireGuard.activeProfileId == null &&
+            repository.wireGuardActiveProfileId() == null
+        ) return
+        stopWireGuardSessionSupport()
+        _uiState.value = _uiState.value.copy(
+            wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
+        )
+        // Enforce the single-owner rule from this side too: in VPN mode the system
+        // has already revoked the tunnel when the new VPN established (this call is
+        // then a no-op); in proxy-only mode no revoke happens, so the still-running
+        // tunnel is torn down through its own backend instead of being leaked.
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+        }
     }
 
     private fun onEngineRunning() {
+        clearWireGuardSessionIfTracking()
         HardVpnConnectionCoordinator.markActive(repository.activeDomain().toOwner())
         val startedAt = engine.sessionStartedAtMillis()
         _uiState.value = _uiState.value.copy(
@@ -168,6 +309,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineStarted() {
+        clearWireGuardSessionIfTracking()
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         HardVpnConnectionCoordinator.markActive(pendingDomain.toOwner())
@@ -182,6 +324,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineStopped() {
+        // A "not running" report from the daemon describes the Xray engine. During an
+        // active WireGuard session that is expected and must not reset the shared
+        // phase or release WireGuard ownership — only the backend's own tunnel
+        // events (or a confirmed disconnect) may do that.
+        if (_uiState.value.wireGuard.activeProfileId != null) return
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         HardVpnConnectionCoordinator.markIdle()
@@ -200,6 +347,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineFailure(rawMessage: String?) {
+        // A daemon start failure while a WireGuard session is tracked belongs to a
+        // competing Xray start attempt, not to the tunnel this UI is showing; the
+        // backend's own DOWN event decides the WireGuard session's fate.
+        if (_uiState.value.wireGuard.activeProfileId != null) return
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         _uiState.value = _uiState.value.copy(
@@ -397,6 +548,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 viewModelScope.launch {
                     if (disconnectWireGuardAndVerify()) {
                         HardVpnConnectionCoordinator.markIdle()
+                        stopWireGuardSessionSupport()
                         _uiState.value = _uiState.value.copy(
                             phase = ConnectionPhase.Disconnected,
                             statusMessage = null,
@@ -490,6 +642,17 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         val now = System.currentTimeMillis()
         if (now - lastTrafficRequestAt < TRAFFIC_SAMPLE_INTERVAL_MS) return
         lastTrafficRequestAt = now
+        if (_uiState.value.wireGuard.activeProfileId != null) {
+            // During a WireGuard session the Xray daemon is not running: the real
+            // counters come from the tunnel's own UAPI (awgGetConfig), never from
+            // a daemon that cannot answer.
+            viewModelScope.launch {
+                val totals = withContext(Dispatchers.IO) { wireGuardEngine.statistics() }
+                // Uplink is what the device sends (tx), downlink what it receives (rx).
+                onTrafficSample(totals.tx, totals.rx)
+            }
+            return
+        }
         engine.requestTraffic()
     }
 
@@ -837,6 +1000,23 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
+     * Session support for a confirmed-UP WireGuard tunnel: persists the profile
+     * id (so a relaunch can adopt a still-running tunnel honestly) and holds the
+     * foreground session notification. Always paired with
+     * [stopWireGuardSessionSupport].
+     */
+    private fun startWireGuardSessionSupport(profileId: String) {
+        repository.setWireGuardActiveProfileId(profileId)
+        WireGuardSessionService.start(app)
+    }
+
+    /** Tears down session support on every confirmed-down path; idempotent. */
+    private fun stopWireGuardSessionSupport() {
+        repository.setWireGuardActiveProfileId(null)
+        WireGuardSessionService.stop(app)
+    }
+
+    /**
      * Imports a manually supplied AmneziaWG/WireGuard configuration. The text is first
      * structurally summarized, then validated by the genuine AmneziaWG parser; only a
      * configuration the real engine accepts is stored. The UI receives just the profile
@@ -938,6 +1118,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     wireGuardEngine.connect(text)
                 }
             }
+            // State UP only means the TUN and Go device were created — an accepted
+            // start request, not a connection.
+            val established = result.isSuccess && result.getOrNull() == WireGuardEngine.TunnelState.UP
             if (!HardVpnConnectionCoordinator.isCurrent(operation)) {
                 // Superseded/cancelled while the backend was connecting: tear the
                 // tunnel back down so a late UP never survives invisibly.
@@ -945,21 +1128,118 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             connectGuard.set(false)
-            if (result.isSuccess && result.getOrNull() == WireGuardEngine.TunnelState.UP) {
-                HardVpnConnectionCoordinator.markActive(ConnectionOwner.WireGuard)
-                _uiState.value = _uiState.value.copy(
-                    phase = ConnectionPhase.Connected,
-                    sessionStartedAt = System.currentTimeMillis(),
-                )
-            } else {
+            if (!established) {
                 HardVpnConnectionCoordinator.markIdle()
+                stopWireGuardSessionSupport()
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Error,
                     statusMessage = "The WireGuard tunnel could not start",
                     wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
                 )
+                return@launch
+            }
+            // The TUN exists from here on, handshake or not: the tunnel owns the
+            // VPN slot, so ownership and session support are claimed now.
+            HardVpnConnectionCoordinator.markActive(ConnectionOwner.WireGuard)
+            startWireGuardSessionSupport(profileId)
+            val configText = repository.wireGuardConfigText(profileId)
+            val keepaliveConfigured = configText != null && withContext(Dispatchers.IO) {
+                runCatching { wireGuardEngine.hasPersistentKeepalive(configText) }.getOrDefault(false)
+            }
+            if (keepaliveConfigured) {
+                // A positive PersistentKeepalive makes the engine initiate a
+                // handshake by itself (amnezia-go device.go upLocked), so silence
+                // past the bound is a failure of this session.
+                enforceHandshakeBound(operation)
+            } else {
+                // Without keepalive an idle valid tunnel never initiates: wait
+                // unbounded — Connecting until a real handshake, never torn down.
+                _uiState.value = _uiState.value.copy(statusMessage = "Waiting for first handshake")
+                watchFirstHandshake(operation)
             }
         }
+    }
+
+    /**
+     * Bounded first-handshake wait for sessions where a positive
+     * PersistentKeepalive guarantees the engine initiates on its own: no
+     * handshake within [WG_HANDSHAKE_TIMEOUT_MS] tears the tunnel down and
+     * reports a distinct error. Connected is only ever set after a real
+     * handshake; superseding operations (cancel, new connect, backend DOWN)
+     * abort the result without writing state.
+     */
+    private fun enforceHandshakeBound(operation: Long) {
+        viewModelScope.launch {
+            val handshaked = withContext(Dispatchers.IO) {
+                wireGuardEngine.awaitFirstHandshake(WG_HANDSHAKE_TIMEOUT_MS)
+            }
+            if (!HardVpnConnectionCoordinator.isCurrent(operation)) return@launch
+            if (handshaked) {
+                markWireGuardHandshakeConfirmed()
+                return@launch
+            }
+            // The engine was allowed to initiate and never got an answer:
+            // clean up instead of leaving an invisible TUN behind.
+            withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+            HardVpnConnectionCoordinator.markIdle()
+            stopWireGuardSessionSupport()
+            _uiState.value = _uiState.value.copy(
+                phase = ConnectionPhase.Error,
+                statusMessage = "The WireGuard server did not complete a handshake",
+                wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
+            )
+        }
+    }
+
+    /**
+     * Unbounded first-handshake watch for sessions without PersistentKeepalive.
+     *
+     * Pinned amnezia-go evidence: `device/device.go` `upLocked()` starts every
+     * peer but only calls `SendKeepalive()` when `persistentKeepaliveInterval`
+     * is non-zero, and `device/peer.go` `Start()` transmits nothing — so an
+     * idle tunnel legitimately has `last_handshake_time_sec = 0` forever.
+     * This stays Connecting ("Waiting for first handshake"), polls the engine's
+     * UAPI, flips to Connected the moment a handshake is real (first outbound
+     * traffic or a later keepalive), follows the backend's own DOWN event, and
+     * never tears the tunnel down. The toggle remains available throughout
+     * (phase Connecting routes to cancelConnection).
+     */
+    private fun watchFirstHandshake(operation: Long) {
+        viewModelScope.launch {
+            while (HardVpnConnectionCoordinator.isCurrent(operation) &&
+                _uiState.value.phase == ConnectionPhase.Connecting
+            ) {
+                val handshake = withContext(Dispatchers.IO) { wireGuardEngine.lastHandshakeSeconds() }
+                if (handshake > 0L) {
+                    if (HardVpnConnectionCoordinator.isCurrent(operation) &&
+                        _uiState.value.phase == ConnectionPhase.Connecting
+                    ) {
+                        markWireGuardHandshakeConfirmed()
+                    }
+                    return@launch
+                }
+                val state = withContext(Dispatchers.IO) { wireGuardEngine.state() }
+                if (state == WireGuardEngine.TunnelState.DOWN) {
+                    // The backend reports the tunnel gone: its state-change event
+                    // (or this fallback) owns the transition — never keep waiting.
+                    if (HardVpnConnectionCoordinator.isCurrent(operation) &&
+                        _uiState.value.phase == ConnectionPhase.Connecting
+                    ) {
+                        onTunnelDownFromBackend()
+                    }
+                    return@launch
+                }
+                delay(WG_HANDSHAKE_POLL_MS)
+            }
+        }
+    }
+
+    private fun markWireGuardHandshakeConfirmed() {
+        _uiState.value = _uiState.value.copy(
+            phase = ConnectionPhase.Connected,
+            statusMessage = null,
+            sessionStartedAt = System.currentTimeMillis(),
+        )
     }
 
     fun disconnectWireGuard() {
@@ -970,6 +1250,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             if (disconnectWireGuardAndVerify()) {
                 HardVpnConnectionCoordinator.markIdle()
+                stopWireGuardSessionSupport()
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Disconnected,
                     statusMessage = null,
@@ -1009,6 +1290,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnecting)
         if (disconnectWireGuardAndVerify()) {
             HardVpnConnectionCoordinator.markIdle()
+            stopWireGuardSessionSupport()
             _uiState.value = _uiState.value.copy(
                 phase = ConnectionPhase.Disconnected,
                 sessionStartedAt = 0L,
@@ -1052,6 +1334,16 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     companion object {
         private const val CONNECT_TIMEOUT_MS = 30_000L
+
+        /**
+         * Upper bound for a WireGuard handshake when PersistentKeepalive makes
+         * the engine initiate by itself (amnezia-go device.go upLocked sends a
+         * keepalive only then). Without keepalive the wait is unbounded — see
+         * watchFirstHandshake — so no timeout tears an idle tunnel down.
+         */
+        private const val WG_HANDSHAKE_TIMEOUT_MS = 30_000L
+        /** Poll interval of the unbounded first-handshake watch (no keepalive). */
+        private const val WG_HANDSHAKE_POLL_MS = 1_000L
         private const val AUTO_PING_TIMEOUT_MS = 20_000L
         private const val AUTO_PING_POLL_MS = 1_500L
         private const val MAX_AUTO_PING_SOURCES = 3

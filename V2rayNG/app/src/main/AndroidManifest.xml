@@ -288,6 +288,18 @@
                 android:value="test" />
         </service>
 
+        <!-- Foreground notification while an AmneziaWG tunnel is confirmed UP.
+             Runs in the default process (where the engine's VpnService lives);
+             it only hosts the session notification, never the tunnel itself. -->
+        <service
+            android:name=".service.WireGuardSessionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="vpn" />
+        </service>
+
         <receiver
             android:name=".receiver.WidgetProvider"
             android:exported="true"

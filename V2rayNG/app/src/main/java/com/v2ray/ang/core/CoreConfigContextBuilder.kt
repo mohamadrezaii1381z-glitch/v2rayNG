@@ -38,7 +38,7 @@ object CoreConfigContextBuilder {
 
         // Step 1: Resolve the main outbound (always tag = TAG_PROXY).
         val primaryResolvedOutbound = resolveOutbound(AppConfig.TAG_PROXY, ProfileEntry(guid, config)) ?: run {
-            LogUtil.e(AppConfig.TAG, "Failed to resolve main outbound for '${config.remarks}'")
+            LogUtil.e(AppConfig.TAG, "Failed to resolve main outbound")
             return null
         }
 
@@ -172,7 +172,7 @@ object CoreConfigContextBuilder {
                 .filter { !it.profile.configType.isComplexType() }
                 .toList()
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to resolve policy group profiles for '${entry.profile.remarks}'", e)
+            LogUtil.e(AppConfig.TAG, "Failed to resolve policy group profiles", e)
             return listOf(entry)
         }
     }
@@ -192,7 +192,7 @@ object CoreConfigContextBuilder {
                 .toList()
                 .reversed()
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to resolve proxy chain profiles for '${entry.profile.remarks}'", e)
+            LogUtil.e(AppConfig.TAG, "Failed to resolve proxy chain profiles", e)
             return listOf(entry)
         }
     }
@@ -215,7 +215,7 @@ object CoreConfigContextBuilder {
             SettingsManager.getProfileEntryViaRemarks(subItem.prevProfile)?.let { resolved.add(it) }
             return resolved
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to resolve proxy chain from group for '${entry.profile.remarks}'", e)
+            LogUtil.e(AppConfig.TAG, "Failed to resolve proxy chain from group", e)
             return listOf(entry)
         }
     }
