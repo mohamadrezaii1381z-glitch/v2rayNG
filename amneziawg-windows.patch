@@ -2,20 +2,24 @@ diff --git a/tunnel/tools/CMakeLists.txt b/tunnel/tools/CMakeLists.txt
 index 8557c5ab..0b9df566 100644
 --- a/tunnel/tools/CMakeLists.txt
 +++ b/tunnel/tools/CMakeLists.txt
-@@ -32,15 +32,32 @@ add_custom_target(libwg-go.so WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/lib
+@@ -32,15 +32,124 @@ add_custom_target(libwg-go.so WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/lib
      BUILDDIR=${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/../generated-src
  )
  
 -# Strip unwanted ELF sections to prevent DT_FLAGS_1 warnings on old Android versions
 +# Strip unwanted ELF sections to prevent DT_FLAGS_1 warnings on old Android versions.
-+# elf-cleaner is a host tool: it must run on the build machine after the Android
-+# binaries are linked. Note that WIN32 is TARGET-scoped and is always false
-+# while cross-compiling for Android, so the host OS must be tested with the
-+# host-scoped CMAKE_HOST_WIN32: Windows hosts select a host compiler from PATH
-+# (the NDK clang targets Android and cannot produce a host executable), and
-+# when no host compiler exists only this cosmetic post-processing is skipped
-+# with a status message - libwg.so, libwg-quick.so and libwg-go.so are still
-+# built exactly as before.
++# elf-cleaner is a HOST tool (C and C++, GNU-style -O2/-D/-o flags) that runs
++# after the Android binaries are linked. WIN32 is TARGET-scoped and always
++# false while cross-compiling, so the host OS is CMAKE_HOST_WIN32. The Android
++# SDK/NDK toolchain directory is on PATH inside this build: its clang.exe /
++# clang++.exe cross-compiles for Android and can never be selected (host
++# 'stdlib.h' and 'algorithm' headers are not found), whatever the executable
++# is named, and MSVC cl.exe does not accept the GNU-style -o flag. A candidate
++# must additionally pass a real compile probe of both C and C++ with these
++# exact flags. The tool is then built and run lazily by a cmake -P wrapper
++# that always exits 0, so a missing or unusable elf-cleaner only skips this
++# cosmetic post-processing: libwg.so, libwg-quick.so and libwg-go.so are
++# never blocked, skipped or disabled.
  file(GLOB ELF_CLEANER_SOURCES elf-cleaner/*.c elf-cleaner/*.cpp)
 -add_custom_target(elf-cleaner COMMENT "Building elf-cleaner" VERBATIM COMMAND cc
 -        -O2 -DPACKAGE_NAME="elf-cleaner" -DPACKAGE_VERSION="" -DCOPYRIGHT=""
@@ -28,23 +32,111 @@ index 8557c5ab..0b9df566 100644
 -        --api-level "${ANDROID_NATIVE_API_LEVEL}" "$<TARGET_FILE:libwg-quick.so>")
 -add_dependencies(libwg-quick.so elf-cleaner)
 +if(CMAKE_HOST_WIN32)
-+    find_program(AWG_HOST_C_COMPILER NAMES cc clang gcc)
++    set(_awg_ec_names g++ clang++ c++ gcc cc clang)
++    set(_awg_ec_host_suf .exe)
 +else()
-+    set(AWG_HOST_C_COMPILER cc)
++    set(_awg_ec_names cc gcc clang)
++    set(_awg_ec_host_suf "")
 +endif()
++set(AWG_HOST_C_COMPILER "")
++foreach(_awg_ec_name IN LISTS _awg_ec_names)
++    string(MAKE_C_IDENTIFIER "${_awg_ec_name}" _awg_ec_id)
++    find_program(AWG_EC_${_awg_ec_id} NAMES "${_awg_ec_name}")
++    set(_awg_ec_cand "${AWG_EC_${_awg_ec_id}}")
++    if(_awg_ec_cand)
++        file(TO_CMAKE_PATH "${_awg_ec_cand}" _awg_ec_cand)
++        get_filename_component(_awg_ec_dir "${_awg_ec_cand}" DIRECTORY)
++        get_filename_component(_awg_ec_exe "${_awg_ec_cand}" NAME)
++        string(TOLOWER "${_awg_ec_dir}" _awg_ec_dir_l)
++        string(TOLOWER "${_awg_ec_exe}" _awg_ec_exe_l)
++        get_filename_component(_awg_ec_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
++        file(TO_CMAKE_PATH "${_awg_ec_cc_dir}" _awg_ec_cc_dir)
++        string(TOLOWER "${_awg_ec_cc_dir}" _awg_ec_cc_dir_l)
++        # Reject MSVC (no GNU -o) and anything living in the Android SDK/NDK
++        # toolchain - the cross clang.exe/clang++.exe this very build uses.
++        set(_awg_ec_reject FALSE)
++        if(_awg_ec_exe_l MATCHES "^cl(\\.exe)?$")
++            set(_awg_ec_reject TRUE)
++        endif()
++        if(_awg_ec_dir_l STREQUAL _awg_ec_cc_dir_l)
++            set(_awg_ec_reject TRUE)
++        endif()
++        if(_awg_ec_dir_l MATCHES "/ndk/" OR _awg_ec_dir_l MATCHES "/toolchains/llvm/")
++            set(_awg_ec_reject TRUE)
++        endif()
++        foreach(_awg_ec_root IN ITEMS "$ENV{ANDROID_NDK_ROOT}" "$ENV{ANDROID_NDK_HOME}" "$ENV{ANDROID_NDK}" "${CMAKE_ANDROID_NDK}")
++            if(_awg_ec_root)
++                file(TO_CMAKE_PATH "${_awg_ec_root}" _awg_ec_root)
++                string(TOLOWER "${_awg_ec_root}" _awg_ec_root_l)
++                string(FIND "${_awg_ec_dir_l}" "${_awg_ec_root_l}" _awg_ec_pos)
++                if(NOT _awg_ec_pos EQUAL -1)
++                    set(_awg_ec_reject TRUE)
++                endif()
++            endif()
++        endforeach()
++        # Probe: the candidate must compile AND link both languages on this
++        # host with the exact elf-cleaner flag style (host headers + stdlib).
++        if(NOT _awg_ec_reject)
++            set(_awg_ec_probe "${CMAKE_CURRENT_BINARY_DIR}/elf-cleaner-probe")
++            file(MAKE_DIRECTORY "${_awg_ec_probe}")
++            file(WRITE "${_awg_ec_probe}/probe.c" "#include <stdlib.h>\nint main(void) { return 0; }\n")
++            file(WRITE "${_awg_ec_probe}/probe.cpp" "#include <algorithm>\nint main() { return 0; }\n")
++            execute_process(COMMAND "${_awg_ec_cand}" -O2 "-DPACKAGE_NAME=\"probe\"" -o "${_awg_ec_probe}/probe-c" "${_awg_ec_probe}/probe.c"
++                    RESULT_VARIABLE _awg_ec_rc OUTPUT_QUIET ERROR_QUIET)
++            execute_process(COMMAND "${_awg_ec_cand}" -O2 -o "${_awg_ec_probe}/probe-cxx" "${_awg_ec_probe}/probe.cpp"
++                    RESULT_VARIABLE _awg_ec_rc2 OUTPUT_QUIET ERROR_QUIET)
++            if(_awg_ec_rc STREQUAL "0" AND _awg_ec_rc2 STREQUAL "0")
++                set(AWG_HOST_C_COMPILER "${_awg_ec_cand}")
++                break()
++            endif()
++        endif()
++    endif()
++endforeach()
++file(REMOVE_RECURSE "${CMAKE_CURRENT_BINARY_DIR}/elf-cleaner-probe")
 +if(AWG_HOST_C_COMPILER)
-+    add_custom_target(elf-cleaner COMMENT "Building elf-cleaner" VERBATIM COMMAND ${AWG_HOST_C_COMPILER}
-+            -O2 -DPACKAGE_NAME="elf-cleaner" -DPACKAGE_VERSION="" -DCOPYRIGHT=""
-+            -o "${CMAKE_CURRENT_BINARY_DIR}/elf-cleaner" ${ELF_CLEANER_SOURCES}
-+    )
-+    add_custom_command(TARGET libwg.so POST_BUILD VERBATIM COMMAND "${CMAKE_CURRENT_BINARY_DIR}/elf-cleaner"
-+            --api-level "${ANDROID_NATIVE_API_LEVEL}" "$<TARGET_FILE:libwg.so>")
-+    add_dependencies(libwg.so elf-cleaner)
-+    add_custom_command(TARGET libwg-quick.so POST_BUILD VERBATIM COMMAND "${CMAKE_CURRENT_BINARY_DIR}/elf-cleaner"
-+            --api-level "${ANDROID_NATIVE_API_LEVEL}" "$<TARGET_FILE:libwg-quick.so>")
-+    add_dependencies(libwg-quick.so elf-cleaner)
++    # Wrapper generated at configure time: lazily builds the tool on first
++    # use and always exits 0, so this cosmetic step can never fail a build.
++    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/awg-elf-cleaner-post.cmake" [==[
++# Optional elf-cleaner post-processing wrapper (always exits 0): a host
++# without a usable compiler (or without POSIX mmap, e.g. plain Windows)
++# only loses this cosmetic ELF cleanup - never an Android VPN library.
++if(NOT EXISTS "${AWG_EC_BIN}")
++    file(GLOB _srcs "${AWG_EC_SRC}/elf-cleaner/*.c" "${AWG_EC_SRC}/elf-cleaner/*.cpp")
++    execute_process(
++            COMMAND "${AWG_EC_CC}" -O2 "-DPACKAGE_NAME=\"elf-cleaner\"" "-DPACKAGE_VERSION=\"\"" "-DCOPYRIGHT=\"\""
++                    -o "${AWG_EC_BIN}" ${_srcs}
++            WORKING_DIRECTORY "${AWG_EC_SRC}/elf-cleaner"
++            RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_QUIET)
++    if(NOT _rc STREQUAL "0" OR NOT EXISTS "${AWG_EC_BIN}")
++        message(STATUS "AmneziaWG: elf-cleaner could not be built on this host (rc=${_rc}); skipping the optional ELF post-processing - the Android libraries are unaffected")
++        return()
++    endif()
++endif()
++execute_process(COMMAND "${AWG_EC_BIN}" --api-level "${AWG_EC_API}" "${AWG_EC_LIB}"
++        RESULT_VARIABLE _rr OUTPUT_QUIET ERROR_QUIET)
++if(NOT _rr STREQUAL "0")
++    message(STATUS "AmneziaWG: elf-cleaner exited ${_rr} for ${AWG_EC_LIB}; continuing without the optional ELF cleanup")
++endif()
++]==])
++    add_custom_command(TARGET libwg.so POST_BUILD VERBATIM
++            COMMAND ${CMAKE_COMMAND}
++                    "-DAWG_EC_CC=${AWG_HOST_C_COMPILER}"
++                    "-DAWG_EC_SRC=${CMAKE_CURRENT_SOURCE_DIR}"
++                    "-DAWG_EC_BIN=${CMAKE_CURRENT_BINARY_DIR}/elf-cleaner${_awg_ec_host_suf}"
++                    "-DAWG_EC_API=${ANDROID_NATIVE_API_LEVEL}"
++                    "-DAWG_EC_LIB=$<TARGET_FILE:libwg.so>"
++                    -P "${CMAKE_CURRENT_BINARY_DIR}/awg-elf-cleaner-post.cmake")
++    add_custom_command(TARGET libwg-quick.so POST_BUILD VERBATIM
++            COMMAND ${CMAKE_COMMAND}
++                    "-DAWG_EC_CC=${AWG_HOST_C_COMPILER}"
++                    "-DAWG_EC_SRC=${CMAKE_CURRENT_SOURCE_DIR}"
++                    "-DAWG_EC_BIN=${CMAKE_CURRENT_BINARY_DIR}/elf-cleaner${_awg_ec_host_suf}"
++                    "-DAWG_EC_API=${ANDROID_NATIVE_API_LEVEL}"
++                    "-DAWG_EC_LIB=$<TARGET_FILE:libwg-quick.so>"
++                    -P "${CMAKE_CURRENT_BINARY_DIR}/awg-elf-cleaner-post.cmake")
++    message(STATUS "AmneziaWG: elf-cleaner host compiler: ${AWG_HOST_C_COMPILER}; optional ELF post-processing runs after libwg.so/libwg-quick.so link")
 +else()
-+    message(STATUS "AmneziaWG: no host C compiler found; skipping elf-cleaner post-processing (libwg.so and libwg-quick.so are still built)")
++    message(STATUS "AmneziaWG: no usable host C/C++ compiler for elf-cleaner here; skipping the optional ELF post-processing only - libwg.so, libwg-quick.so and libwg-go.so are still built")
 +endif()
 diff --git a/tunnel/tools/libwg-go/Makefile b/tunnel/tools/libwg-go/Makefile
 index 9b9c081f..3021d169 100644
