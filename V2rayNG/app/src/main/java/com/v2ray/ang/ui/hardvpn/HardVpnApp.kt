@@ -155,6 +155,7 @@ fun HardVpnApp(
 
                 HardVpnDestination.WireGuard -> WireGuardScreen(
                     state = state,
+                    isResumed = isResumed,
                     onImport = { name, text -> viewModel.importWireGuardConfig(name, text) },
                     onConnect = { profileId -> onWireGuardConnectRequest(profileId) },
                     onDisconnect = { viewModel.disconnect() },
