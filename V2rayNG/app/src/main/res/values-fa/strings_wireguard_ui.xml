@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_ui_add">افزودن پیکربندی از کلیپ‌بورد</string>
+    <string name="wg_ui_dedicated">ساخت سرور اختصاصی</string>
+    <string name="wg_ui_coming_soon">ساخت سرور اختصاصی هنوز در دسترس نیست</string>
+    <string name="wg_ui_servers">لیست سرورها</string>
+    <string name="wg_ui_sort">تغییر مرتب‌سازی بر اساس نام</string>
+    <string name="wg_ui_profile_name">پروفایل AmneziaWG</string>
+    <string name="wg_ui_clipboard_empty">ابتدا پیکربندی WireGuard یا AmneziaWG را کپی کنید</string>
+    <string name="wg_ui_clipboard_unavailable">خواندن کلیپ‌بورد ممکن نشد</string>
+    <string name="wg_ui_import_success">پروفایل به‌صورت امن ذخیره شد</string>
+    <string name="wg_ui_import_failure">افزودن ناموفق بود. پیکربندی و فضای ذخیره‌سازی دستگاه را بررسی کنید.</string>
+    <string name="wg_ui_paste">چسباندن پیکربندی</string>
+    <string name="wg_ui_config_hint">متن کامل پیکربندی ‎.conf را وارد کنید</string>
+    <string name="wg_ui_import">افزودن پروفایل</string>
+    <string name="wg_ui_close">بستن</string>
+    <string name="wg_ui_delete">حذف پروفایل</string>
+    <string name="wg_ui_delete_message">«%1$s» و پیکربندی ذخیره‌شدهٔ آن از این دستگاه حذف شود؟</string>
+    <string name="wg_ui_empty">هنوز پروفایلی وجود ندارد. برای افزودن پیکربندی کپی‌شده، + را بزنید.</string>
+    <string name="wg_ui_latency_unavailable">پینگ نامشخص</string>
+    <string name="wg_ui_disconnected">قطع اتصال</string>
+    <string name="wg_ui_connecting">در حال اتصال…</string>
+    <string name="wg_ui_connected">متصل</string>
+    <string name="wg_ui_disconnecting">در حال قطع اتصال…</string>
+    <string name="wg_ui_error">اتصال ناموفق</string>
+</resources>

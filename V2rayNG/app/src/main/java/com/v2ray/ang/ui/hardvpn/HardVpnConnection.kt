@@ -327,11 +327,13 @@ private fun PowerButton(
 }
 
 @Composable
-private fun ConnectionRing(
+internal fun ConnectionRing(
     green: Boolean,
     rotating: Boolean,
     settled: Boolean,
     modifier: Modifier = Modifier,
+    idleColor: Color = ElectricBlue,
+    idleTipColor: Color = Color(0xFFDCEEFF),
 ) {
     val rotation = remember { Animatable(0f) }
 
@@ -348,12 +350,12 @@ private fun ConnectionRing(
     }
 
     val ringColor by animateColorAsState(
-        targetValue = if (green) HardGreen else ElectricBlue,
+        targetValue = if (green) HardGreen else idleColor,
         animationSpec = tween(POWER_COLOR_MS, easing = FastOutSlowInEasing),
         label = "ringColor",
     )
     val tipColor by animateColorAsState(
-        targetValue = if (green) Color(0xFFB9FFE6) else Color(0xFFDCEEFF),
+        targetValue = if (green) Color(0xFFB9FFE6) else idleTipColor,
         animationSpec = tween(POWER_COLOR_MS, easing = FastOutSlowInEasing),
         label = "ringTipColor",
     )
