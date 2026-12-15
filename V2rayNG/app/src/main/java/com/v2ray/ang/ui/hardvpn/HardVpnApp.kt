@@ -159,6 +159,7 @@ fun HardVpnApp(
                     onImport = { name, text -> viewModel.importWireGuardConfig(name, text) },
                     onConnect = { profileId -> onWireGuardConnectRequest(profileId) },
                     onDisconnect = { viewModel.disconnect() },
+                    onCancelConnection = { viewModel.cancelConnection() },
                     onDeleteProfile = { viewModel.deleteWireGuardProfile(it) },
                     onDestination = { viewModel.onDestinationSelected(it) },
                 )
