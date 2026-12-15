@@ -142,7 +142,9 @@ fun WireGuardScreen(
     Surface(Modifier.fillMaxSize(), color = WgBackground) {
         Box(Modifier.fillMaxSize().background(WgAmbient)) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                val circleSize = minOf(maxWidth - 48.dp, maxHeight * 0.43f, 340.dp).coerceAtLeast(120.dp)
+                // Capture before nested layout scopes hide the constraints receiver.
+                val availableHeight = maxHeight
+                val circleSize = minOf(maxWidth - 48.dp, availableHeight * 0.43f, 340.dp).coerceAtLeast(120.dp)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -220,7 +222,7 @@ fun WireGuardScreen(
                         )
                     }
                     Column(
-                        Modifier.height(maxOf(240.dp, maxHeight - circleSize - 180.dp))
+                        Modifier.height(maxOf(240.dp, availableHeight - circleSize - 180.dp))
                             .widthIn(max = 560.dp).fillMaxWidth()
                             .padding(horizontal = 16.dp).clip(RoundedCornerShape(30.dp))
                             .background(WgList)
@@ -283,7 +285,7 @@ fun WireGuardScreen(
                     }
                     }
                     HardVpnBottomNavigation(selected = HardVpnDestination.WireGuard,
-                        compact = maxHeight < 600.dp, onSelect = onDestination)
+                        compact = availableHeight < 600.dp, onSelect = onDestination)
                 }
             }
         }
