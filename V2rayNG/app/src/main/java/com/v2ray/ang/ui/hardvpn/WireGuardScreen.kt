@@ -62,6 +62,7 @@ fun WireGuardScreen(
     onImport: (name: String, configText: String) -> Unit,
     onConnect: (profileId: String) -> Unit,
     onDisconnect: () -> Unit,
+    onCancelConnection: () -> Unit,
     onDeleteProfile: (String) -> Unit,
     onDestination: (HardVpnDestination) -> Unit,
     isResumed: Boolean = true,
@@ -144,7 +145,8 @@ fun WireGuardScreen(
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 // Capture before nested layout scopes hide the constraints receiver.
                 val availableHeight = maxHeight
-                val circleSize = minOf(maxWidth - 48.dp, availableHeight * 0.43f, 340.dp).coerceAtLeast(120.dp)
+                // Home caps its ring stage at 202dp and uses a 154/202 inner button.
+                val circleSize = minOf(maxWidth - 48.dp, 202.dp)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -190,12 +192,22 @@ fun WireGuardScreen(
                     Box(Modifier.padding(vertical = 10.dp).size(circleSize)
                         .background(WgHalo, CircleShape),
                         contentAlignment = Alignment.Center) {
-                        Box(Modifier.fillMaxSize(0.89f).clip(CircleShape)
+                        Box(Modifier.fillMaxSize(154f / 202f).clip(CircleShape)
                             .background(WgInner)
                             .border(4.dp, WgViolet.copy(alpha = 0.8f), CircleShape)
-                            .clickable(enabled = !busy && (state.isConnected || target != null), role = Role.Button,
+                            .clickable(enabled = state.phase != ConnectionPhase.Disconnecting &&
+                                (state.phase == ConnectionPhase.Connecting || state.isConnected || target != null),
+                                role = Role.Button,
                                 onClickLabel = status,
-                                onClick = { if (state.isConnected) onDisconnect() else target?.let { onConnect(it.id) } })
+                                onClick = {
+                                    when (state.phase) {
+                                        ConnectionPhase.Connecting -> onCancelConnection()
+                                        ConnectionPhase.Connected -> onDisconnect()
+                                        ConnectionPhase.Disconnecting -> Unit
+                                        ConnectionPhase.Disconnected, ConnectionPhase.Error ->
+                                            target?.let { onConnect(it.id) }
+                                    }
+                                })
                             .semantics { contentDescription = status }, contentAlignment = Alignment.Center) {
                             // Original transparent artwork: no tint, crop, rotation or
                             // state-dependent visibility. Only the sibling ring rotates.
@@ -205,12 +217,6 @@ fun WireGuardScreen(
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.align(Alignment.Center).size(circleSize * 0.50f),
                             )
-                            Text(status, color = if (state.isConnected) HardGreen else WgText,
-                                fontSize = if (circleSize < 220.dp) 14.sp else 21.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                                    .padding(start = 16.dp, end = 16.dp, bottom = circleSize * 0.07f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
 
                         }
                         ConnectionRing(
@@ -270,8 +276,6 @@ fun WireGuardScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(profile.name, Modifier.weight(1f), color = WgText, fontSize = 15.sp,
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        // WgProfileUi has no latency projection. Never borrow an Xray ping.
-                                        Text(stringResource(R.string.wg_ui_latency_unavailable), color = WgMuted, fontSize = 11.sp)
                                         WgChevron()
                                     }
                                     WgIconButton(stringResource(R.string.wg_ui_delete),
