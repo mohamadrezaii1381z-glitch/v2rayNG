@@ -30,7 +30,6 @@
     <string name="hv_upload">Отдача</string>
     <string name="hv_server_none">Сервер не выбран</string>
     <string name="hv_server_choose">Выберите сервер</string>
-    <string name="hv_server_auto">Самый быстрый сервер, автовыбор</string>
     <string name="hv_server_unknown">Сервер</string>
     <string name="hv_sponsors">Спонсоры и поддержка</string>
     <string name="hv_picker_title">Выбор сервера</string>

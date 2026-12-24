@@ -30,7 +30,6 @@
     <string name="hv_upload">آپلود</string>
     <string name="hv_server_none">سروری پسند نوابیڌه</string>
     <string name="hv_server_choose">ی سرور پسند کۊنین</string>
-    <string name="hv_server_auto">پسند خوتکار تۊندترین سرور</string>
     <string name="hv_server_unknown">سرور</string>
     <string name="hv_sponsors">هومیارا وو پوشتیبووی</string>
     <string name="hv_picker_title">پسند سرور</string>

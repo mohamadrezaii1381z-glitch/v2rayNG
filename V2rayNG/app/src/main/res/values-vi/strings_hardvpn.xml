@@ -30,7 +30,6 @@
     <string name="hv_upload">Tải lên</string>
     <string name="hv_server_none">Chưa chọn máy chủ</string>
     <string name="hv_server_choose">Chọn máy chủ</string>
-    <string name="hv_server_auto">Tự động chọn máy chủ nhanh nhất</string>
     <string name="hv_server_unknown">Máy chủ</string>
     <string name="hv_sponsors">Nhà tài trợ &amp; hỗ trợ</string>
     <string name="hv_picker_title">Chọn máy chủ</string>

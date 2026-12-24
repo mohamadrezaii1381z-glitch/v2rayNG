@@ -30,7 +30,6 @@
     <string name="hv_upload">上傳</string>
     <string name="hv_server_none">未選擇伺服器</string>
     <string name="hv_server_choose">選擇伺服器</string>
-    <string name="hv_server_auto">自動選擇最快伺服器</string>
     <string name="hv_server_unknown">伺服器</string>
     <string name="hv_sponsors">贊助與支援</string>
     <string name="hv_picker_title">選擇伺服器</string>
