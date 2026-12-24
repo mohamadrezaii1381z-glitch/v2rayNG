@@ -158,7 +158,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         loadOpenVpn()
         OpenVpnUpdateWorker.schedule(app)
         viewModelScope.launch {
-            if (repository.syncDonatedSource()) loadDomain(ConfigDomain.Explore)
+            val changed = repository.syncBuiltInSources()
+            if (changed.isEmpty()) return@launch
+            changed.forEach { loadDomain(it) }
+            _uiState.value = _uiState.value.copy(autoSelect = repository.isAutoSelect(ConfigDomain.Home))
         }
     }
 

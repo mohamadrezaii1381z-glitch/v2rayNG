@@ -13,6 +13,35 @@ plugins {
     id("com.jaredsburrows.license")
 }
 
+// The publisher's own server lists. The file is optional and ignored by Git, because the
+// repository is public. The addresses still end up inside the APK, where anyone can read them.
+val serverSlots = Regex("(home|explore|openvpn)\\.\\d+")
+val builtInSources: String = run {
+    val text = providers.fileContents(rootProject.layout.projectDirectory.file("hardvpn-servers.properties"))
+        .asText.orNull ?: return@run ""
+    val entries = Properties().apply { load(text.reader()) }
+    val slots = entries.stringPropertyNames().map { it.substringBeforeLast('.') }.distinct().sorted()
+    slots.joinToString("\n") { slot ->
+        require(slot.matches(serverSlots)) { "hardvpn-servers.properties: unknown entry $slot" }
+        val name = entries.getProperty("$slot.name")?.trim().orEmpty()
+        val urls = entries.getProperty("$slot.url")?.trim().orEmpty().split(Regex("\\s+"))
+        require(name.isNotEmpty() && '\t' !in name) { "hardvpn-servers.properties: $slot.name is missing" }
+        require(urls.all { it.startsWith("https://") }) { "hardvpn-servers.properties: $slot.url must use https://" }
+        require(urls.size == 1 || !slot.startsWith("openvpn")) { "hardvpn-servers.properties: $slot takes one address" }
+        "$slot\t$name\t${urls.joinToString(" ")}"
+    }
+}
+
+fun javaString(value: String): String = value.toCharArray().joinToString("", "\"", "\"") { c ->
+    when (c) {
+        '"' -> "\\\""
+        '\\' -> "\\\\"
+        '\n' -> "\\n"
+        in ' '..'~' -> c.toString()
+        else -> "\\u%04x".format(c.code)
+    }
+}
+
 android {
     namespace = "com.v2ray.ang"
     compileSdk = 37
@@ -23,6 +52,7 @@ android {
         targetSdk = 37
         versionCode = 760
         versionName = "2.4.0"
+        buildConfigField("String", "BUILT_IN_SOURCES", javaString(builtInSources))
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {

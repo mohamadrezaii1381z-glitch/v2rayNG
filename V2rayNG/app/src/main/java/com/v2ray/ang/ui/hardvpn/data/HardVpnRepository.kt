@@ -141,7 +141,7 @@ class HardVpnRepository(private val app: AngApplication) {
                 serverCount = MmkvManager.decodeServerList(id).size,
                 lastUpdatedAt = item.lastUpdated,
                 failedLastRefresh = MmkvManager.decodeSettingsBool(sourceFailureKey(id), false),
-                builtIn = id == DonatedServers.EXPLORE_SOURCE_ID,
+                builtIn = isBuiltIn(id),
             )
         }
 
@@ -309,31 +309,42 @@ class HardVpnRepository(private val app: AngApplication) {
     }
 
     /**
-     * Adds, updates or removes the built-in source of donated servers so that it matches
-     * [DonatedServers], and downloads its first list. Returns true when the stored list changed.
+     * Makes the stored sources match [BuiltInSources] and downloads lists that are missing or
+     * old. Returns the sections whose servers changed.
      */
-    suspend fun syncDonatedSource(): Boolean = withContext(Dispatchers.IO) {
-        val id = DonatedServers.EXPLORE_SOURCE_ID
-        val url = DonatedServers.xrayFeedUrl
-        val ids = sourceIds(ConfigDomain.Explore)
-        if (url == null) {
-            if (id !in ids) return@withContext false
-            removeSource(ConfigDomain.Explore, id)
-            return@withContext true
+    suspend fun syncBuiltInSources(): Set<ConfigDomain> = withContext(Dispatchers.IO) {
+        val changed = mutableSetOf<ConfigDomain>()
+        listOf(ConfigDomain.Home, ConfigDomain.Explore).forEach { domain ->
+            sourceIds(domain)
+                .filter { isBuiltIn(it) && BuiltInSources.find(it)?.domain != domain }
+                .forEach { removeSource(domain, it); changed += domain }
         }
-        val stored = MmkvManager.decodeSubscription(id)
-        if (stored?.url != url || id !in ids) {
-            MmkvManager.encodeSubscription(
-                id,
-                SubscriptionItem(remarks = "Donated servers", url = url, autoUpdate = true),
-            )
-            storeSourceIds(ConfigDomain.Explore, listOf(id) + ids)
-            // Daily, so that a withdrawn server also leaves devices that never refresh by hand.
-            SubscriptionUpdater.syncOne(app, id)
+        BuiltInSources.xray.forEach { source ->
+            val stored = MmkvManager.decodeSubscription(source.id)
+            val ids = sourceIds(source.domain)
+            if (stored == null && source.domain == ConfigDomain.Home && selectedGuid(ConfigDomain.Home) == null) {
+                // A new user can connect at once, without choosing a server first.
+                setAutoSelect(true)
+            }
+            if (stored == null || stored.url !in source.urls || stored.remarks != source.name || source.id !in ids) {
+                MmkvManager.encodeSubscription(
+                    source.id,
+                    (stored ?: SubscriptionItem()).copy(remarks = source.name, url = source.urls.first(), autoUpdate = true),
+                )
+                storeSourceIds(source.domain, listOf(source.id) + (ids - source.id))
+                // Daily, so that a withdrawn server also leaves devices that never refresh by hand.
+                SubscriptionUpdater.syncOne(app, source.id)
+            }
+            val age = System.currentTimeMillis() - (stored?.lastUpdated ?: 0L)
+            val fresh = stored?.url in source.urls && age in 0..BuiltInSources.MAX_AGE_MS
+            if (fresh && MmkvManager.decodeServerList(source.id).isNotEmpty()) return@forEach
+            if (refreshSource(source.id).updatedSources > 0) changed += source.domain
         }
-        if (MmkvManager.decodeServerList(id).isNotEmpty()) return@withContext false
-        refreshSource(id).updatedSources > 0
+        changed
     }
+
+    private fun isBuiltIn(sourceId: String): Boolean =
+        sourceId == DonatedServers.EXPLORE_SOURCE_ID || sourceId.startsWith(BuiltInSources.ID_PREFIX)
 
     fun renameSource(domain: ConfigDomain, sourceId: String, newName: String) {
         if (!sourceIds(domain).contains(sourceId)) return
@@ -388,11 +399,15 @@ class HardVpnRepository(private val app: AngApplication) {
     private fun refreshSource(sourceId: String): RefreshReport {
         val item = MmkvManager.decodeSubscription(sourceId)
             ?: return RefreshReport(requestedSources = 1, failedSources = 1)
-        val result = runCatching {
-            AngConfigManager.updateConfigViaSub(SubscriptionCache(sourceId, item))
-        }.getOrNull()
+        // The address that worked last comes first; the others are for networks that block it.
+        val urls = BuiltInSources.find(sourceId)?.urls?.sortedByDescending { it == item.url } ?: listOf(item.url)
+        val result = urls.firstNotNullOfOrNull { url ->
+            runCatching {
+                AngConfigManager.updateConfigViaSub(SubscriptionCache(sourceId, item.copy(url = url)))
+            }.getOrNull()?.takeIf { it.successCount > 0 }
+        }
 
-        val success = result != null && result.successCount > 0
+        val success = result != null
         MmkvManager.encodeSettings(sourceFailureKey(sourceId), !success)
         return if (success) {
             RefreshReport(

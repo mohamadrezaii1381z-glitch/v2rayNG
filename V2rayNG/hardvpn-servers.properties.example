@@ -1,0 +1,21 @@
+# Copy this file to hardvpn-servers.properties (same folder) and fill in your own lists.
+# The copy is ignored by Git: never commit it.
+#
+# Each address is a subscription link. Change the servers behind it and every installed app
+# follows within about a day, without an app update. Only https:// links are accepted.
+#
+# The link ends up inside the APK, where anyone can read it. Use a link made for all users of
+# the app, never a panel login, an admin link, an API key or a private key.
+
+# Home section. Several addresses of the same list, separated by spaces, are tried in order,
+# which helps where one of the domains is blocked.
+home.1.name=HardVPN
+home.1.url=https://servers.example.org/home https://backup.example.net/home
+
+# ExploreVPN section, as many numbered lists as needed.
+#explore.1.name=Explore
+#explore.1.url=https://servers.example.org/explore
+
+# OpenVPN section: a list of .ovpn profiles, one address per entry.
+#openvpn.1.name=OpenVPN
+#openvpn.1.url=https://servers.example.org/openvpn
