@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -128,158 +125,152 @@ fun ImportConfigScreen(
         )
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .imePadding()
-        ) {
-            ScreenHeader(
-                title = "Import Config",
-                subtitle = "Your own configurations · stored separately",
-                action = {
-                    // The + button inspects the clipboard and intelligently imports either
-                    // an individual configuration link or a subscription URL.
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(ElectricBlue, RoundedCornerShape(50))
-                            .clickable(
-                                enabled = !state.importing,
-                                role = Role.Button,
-                                onClickLabel = "Add from clipboard",
-                                onClick = onImportClipboard,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "+",
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
-                            .clickable(
-                                enabled = !state.pingRunning && state.manualServers.isNotEmpty(),
-                                role = Role.Button,
-                                onClickLabel = "Test latency",
-                                onClick = onPing,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        DrawIcon(
-                            AppIcon.Bolt,
-                            if (!state.pingRunning && state.manualServers.isNotEmpty()) {
-                                LightBlue
-                            } else {
-                                Muted.copy(alpha = 0.4f)
-                            },
-                            Modifier.size(17.dp),
-                        )
-                    }
-                },
-            )
-
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 8.dp,
-                    bottom = 20.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "manual-status") {
-                    ManualStatusStrip(state = state, onConnectToggle = onConnectToggle)
-                }
-
-                item(key = "manual-import-actions") {
-                    ImportActionsCard(
-                        importing = state.importing,
-                        onPaste = { showPaste = true },
-                        onClipboard = onImportClipboard,
-                        onManualEntry = { showProtocolPicker = true },
-                    )
-                }
-
-                if (state.manualSources.isNotEmpty()) {
-                    item(key = "manual-sources-heading") {
-                        SectionLabel(
-                            text = "Import Config subscriptions",
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                    items(items = state.manualSources, key = { "source-${it.id}" }) { source ->
-                        ManualSourceRow(
-                            source = source,
-                            refreshing = state.refreshing,
-                            onRefresh = { onRefreshSource(source.id) },
-                            onDelete = { sourceDeleteTarget = source },
-                        )
-                    }
-                }
-
-                item(key = "manual-heading") {
-                    SectionLabel(
-                        text = if (state.manualServers.isEmpty()) {
-                            "No manual configuration"
-                        } else {
-                            "${state.manualServers.size} configuration(s)"
-                        },
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-
-                if (state.manualServers.isEmpty()) {
-                    item(key = "manual-empty") {
-                        EmptyState(
-                            icon = AppIcon.Download,
-                            title = "Nothing imported yet",
-                            body = "Tap + to add from the clipboard, paste a configuration or subscription link, or enter one by hand. Everything stays inside Import Config.",
-                        )
-                    }
-                } else {
-                    items(items = state.manualServers, key = { it.guid }) { server ->
-                        ManualServerRow(
-                            server = server,
-                            selected = server.guid == state.selectedManual,
-                            onSelect = { onSelect(server.guid) },
-                            onEdit = { onEdit(server.guid) },
-                            onRename = { renameTarget = server },
-                            onDelete = { deleteTarget = server },
-                        )
-                    }
-                }
-
-                item(key = "manual-note") {
-                    Text(
-                        text = "Manual Import is the only place where the technical details of your own imports can be viewed and edited. Home and ExploreVPN configurations stay protected.",
-                        color = Muted.copy(alpha = 0.85f),
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-            }
-
+    HardVpnPage(
+        bottomBar = {
             ImportBottomControls(
                 state = state,
                 onPing = onPing,
                 onConnectToggle = onConnectToggle,
             )
-
             HardVpnBottomNavigation(
                 selected = HardVpnDestination.ImportConfig,
                 compact = false,
                 onSelect = onDestination,
             )
+        },
+    ) {
+        ScreenHeader(
+            title = "Import Config",
+            subtitle = "Your own configurations · stored separately",
+            action = {
+                // The + button inspects the clipboard and intelligently imports either
+                // an individual configuration link or a subscription URL.
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(ElectricBlue, RoundedCornerShape(50))
+                        .clickable(
+                            enabled = !state.importing,
+                            role = Role.Button,
+                            onClickLabel = "Add from clipboard",
+                            onClick = onImportClipboard,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
+                        .clickable(
+                            enabled = !state.pingRunning && state.manualServers.isNotEmpty(),
+                            role = Role.Button,
+                            onClickLabel = "Test latency",
+                            onClick = onPing,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DrawIcon(
+                        AppIcon.Bolt,
+                        if (!state.pingRunning && state.manualServers.isNotEmpty()) {
+                            LightBlue
+                        } else {
+                            Muted.copy(alpha = 0.4f)
+                        },
+                        Modifier.size(17.dp),
+                    )
+                }
+            },
+        )
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 8.dp,
+                bottom = 20.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "manual-status") {
+                ManualStatusStrip(state = state, onConnectToggle = onConnectToggle)
+            }
+
+            item(key = "manual-import-actions") {
+                ImportActionsCard(
+                    importing = state.importing,
+                    onPaste = { showPaste = true },
+                    onClipboard = onImportClipboard,
+                    onManualEntry = { showProtocolPicker = true },
+                )
+            }
+
+            if (state.manualSources.isNotEmpty()) {
+                item(key = "manual-sources-heading") {
+                    SectionLabel(
+                        text = "Import Config subscriptions",
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                items(items = state.manualSources, key = { "source-${it.id}" }) { source ->
+                    ManualSourceRow(
+                        source = source,
+                        refreshing = state.refreshing,
+                        onRefresh = { onRefreshSource(source.id) },
+                        onDelete = { sourceDeleteTarget = source },
+                    )
+                }
+            }
+
+            item(key = "manual-heading") {
+                SectionLabel(
+                    text = if (state.manualServers.isEmpty()) {
+                        "No manual configuration"
+                    } else {
+                        "${state.manualServers.size} configuration(s)"
+                    },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
+            if (state.manualServers.isEmpty()) {
+                item(key = "manual-empty") {
+                    EmptyState(
+                        icon = AppIcon.Download,
+                        title = "Nothing imported yet",
+                        body = "Tap + to add from the clipboard, paste a configuration or subscription link, or enter one by hand. Everything stays inside Import Config.",
+                    )
+                }
+            } else {
+                items(items = state.manualServers, key = { it.guid }) { server ->
+                    ManualServerRow(
+                        server = server,
+                        selected = server.guid == state.selectedManual,
+                        onSelect = { onSelect(server.guid) },
+                        onEdit = { onEdit(server.guid) },
+                        onRename = { renameTarget = server },
+                        onDelete = { deleteTarget = server },
+                    )
+                }
+            }
+
+            item(key = "manual-note") {
+                Text(
+                    text = "Manual Import is the only place where the technical details of your own imports can be viewed and edited. Home and ExploreVPN configurations stay protected.",
+                    color = Muted.copy(alpha = 0.85f),
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         }
     }
 }
@@ -467,7 +458,7 @@ private fun ManualServerRow(
                     Spacer(Modifier.height(4.dp))
                     SignalBars(
                         pingMs = server.pingMs,
-                        modifier = Modifier.size(width = 17.dp, height = 14.dp),
+                        modifier = Modifier.size(width = 18.dp, height = 13.dp),
                     )
                 }
             }

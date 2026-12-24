@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.enums.EConfigType
 
 /**
@@ -47,8 +47,8 @@ fun HardVpnApp(
     onImportClipboard: () -> Unit,
     onManualEntry: (EConfigType) -> Unit,
     onEditManual: (String) -> Unit,
-) {
-    val state by viewModel.uiState.collectAsState()
+) = HardVpnTheme {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Lifecycle-gated traffic sampling: the daemon is only queried while the UI is resumed.
     val context = LocalContext.current

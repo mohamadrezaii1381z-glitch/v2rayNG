@@ -17,9 +17,4 @@
     <string name="wg_ui_delete">حذف پروفایل</string>
     <string name="wg_ui_delete_message">«%1$s» و پیکربندی ذخیره‌شدهٔ آن از این دستگاه حذف شود؟</string>
     <string name="wg_ui_empty">هنوز پروفایلی وجود ندارد. برای افزودن پیکربندی کپی‌شده، + را بزنید.</string>
-    <string name="wg_ui_disconnected">قطع اتصال</string>
-    <string name="wg_ui_connecting">در حال اتصال…</string>
-    <string name="wg_ui_connected">متصل</string>
-    <string name="wg_ui_disconnecting">در حال قطع اتصال…</string>
-    <string name="wg_ui_error">اتصال ناموفق</string>
 </resources>
