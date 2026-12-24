@@ -66,6 +66,15 @@ class HardVpnActivity : HelperBaseComponentActivity() {
             }
         }
 
+    private val requestOpenVpnPermission =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (it.resultCode == RESULT_OK) {
+                viewModel.startOpenVpn()
+            } else {
+                viewModel.cancelPendingConnection()
+            }
+        }
+
     private val profileEditorLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode != RESULT_OK) {
@@ -162,6 +171,18 @@ class HardVpnActivity : HelperBaseComponentActivity() {
                 viewModel.startWireGuard()
             } else {
                 requestWireGuardVpnPermission.launch(intent)
+            }
+        }
+    }
+
+    private fun requestOpenVpnConnect() {
+        lifecycleScope.launch {
+            if (!viewModel.prepareOpenVpnConnection()) return@launch
+            val intent = VpnService.prepare(this@HardVpnActivity)
+            if (intent == null) {
+                viewModel.startOpenVpn()
+            } else {
+                requestOpenVpnPermission.launch(intent)
             }
         }
     }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardvpn_ovpn_notification">OpenVPN 隧道已启用</string>
+    <string name="hardvpn_ovpn_select_first">请先选择一个 OpenVPN 服务器</string>
+    <string name="hardvpn_ovpn_connect_failed">此 OpenVPN 服务器未接受连接，请尝试其他服务器。</string>
+    <string name="hardvpn_ovpn_stopped">OpenVPN 隧道已停止</string>
+    <string name="hardvpn_ovpn_reconnecting">正在重新连接…</string>
+    <string name="hardvpn_ovpn_list_updated">OpenVPN 服务器列表已更新</string>
+    <string name="hardvpn_ovpn_list_failed">更新失败，已保留之前的 OpenVPN 服务器。</string>
+    <string name="hardvpn_ovpn_no_sources">尚未配置 OpenVPN 订阅</string>
+</resources>

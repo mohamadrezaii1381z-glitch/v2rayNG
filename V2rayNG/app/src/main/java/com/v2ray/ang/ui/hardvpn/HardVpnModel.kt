@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.hardvpn
 
+import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnServerUi
 import java.util.Locale
 
 /**
@@ -106,6 +107,20 @@ data class WireGuardUiState(
     val profiles: List<WgProfileUi> = emptyList(),
     val activeProfileId: String? = null,
     val importing: Boolean = false,
+)
+
+/**
+ * OpenVPN section state. Servers come from the built-in subscriptions; the profile text and the
+ * server address never reach it. [activeServerId] names the server the running or connecting
+ * tunnel belongs to; its status is the shared [ConnectionPhase].
+ */
+data class OpenVpnUiState(
+    val servers: List<OpenVpnServerUi> = emptyList(),
+    val selectedServerId: String? = null,
+    val activeServerId: String? = null,
+    val lastUpdatedAt: Long = 0L,
+    val loading: Boolean = true,
+    val refreshing: Boolean = false,
 )
 
 /** Safe WireGuard profile projection: a name and metadata, never keys, endpoints or config text. */

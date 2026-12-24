@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardvpn_ovpn_notification">OpenVPN 通道已啟用</string>
+    <string name="hardvpn_ovpn_select_first">請先選擇一個 OpenVPN 伺服器</string>
+    <string name="hardvpn_ovpn_connect_failed">此 OpenVPN 伺服器未接受連線，請嘗試其他伺服器。</string>
+    <string name="hardvpn_ovpn_stopped">OpenVPN 通道已停止</string>
+    <string name="hardvpn_ovpn_reconnecting">正在重新連線…</string>
+    <string name="hardvpn_ovpn_list_updated">OpenVPN 伺服器清單已更新</string>
+    <string name="hardvpn_ovpn_list_failed">更新失敗，已保留先前的 OpenVPN 伺服器。</string>
+    <string name="hardvpn_ovpn_no_sources">尚未設定 OpenVPN 訂閱</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardvpn_ovpn_notification">OpenVPN tuneli aktivdir</string>
+    <string name="hardvpn_ovpn_select_first">Əvvəlcə OpenVPN serveri seçin</string>
+    <string name="hardvpn_ovpn_connect_failed">Bu OpenVPN serveri bağlantını qəbul etmədi. Başqasını sınayın.</string>
+    <string name="hardvpn_ovpn_stopped">OpenVPN tuneli dayandı</string>
+    <string name="hardvpn_ovpn_reconnecting">Yenidən qoşulur…</string>
+    <string name="hardvpn_ovpn_list_updated">OpenVPN server siyahısı yeniləndi</string>
+    <string name="hardvpn_ovpn_list_failed">Yeniləmə alınmadı. Əvvəlki OpenVPN serverləri saxlanıldı.</string>
+    <string name="hardvpn_ovpn_no_sources">Hələ OpenVPN abunəliyi qurulmayıb</string>
+</resources>

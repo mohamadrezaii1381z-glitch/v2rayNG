@@ -1325,6 +1325,9 @@ dependencies {
     implementation("androidx.annotation:annotation:1.7.1")
     implementation("androidx.collection:collection:1.4.0")
 
+    // OpenVPN 3 core with its JNI layer, built from the pinned submodules by CMake.
+    implementation(project(":openvpn"))
+
     // AndroidX Core Libraries
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
