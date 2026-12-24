@@ -1,8 +1,9 @@
 // HTML of the donation site. Every value that did not come from this file goes through esc().
+// CONSENT.md holds the English copy of every version; change both together.
 export const CONSENT_VERSION = 1;
 
 export const CONSENTS = {
-  owner: 'این سرور مال من است یا از صاحبش اجازه دارم، و قوانین شرکت میزبان اجازهٔ این کار را می‌دهد.',
+  owner: 'به سن قانونی رسیده‌ام و این سرور مال من است یا از صاحبش اجازه دارم، و قوانین شرکت میزبان اجازهٔ این کار را می‌دهد.',
   sharing: 'قبول دارم HardVPN این کانفیگ را رایگان در اختیار همهٔ کاربرانش بگذارد. می‌دانم HardVPN ممکن است تبلیغ نشان دهد و درآمد آن به خودش می‌رسد.',
   risk: 'می‌دانم اینترنت افراد ناشناس با آی‌پی سرور من باز می‌شود و ممکن است شکایت یا گزارش سوءاستفاده به من برسد.',
   privacy: 'اطلاعات و سایت‌های کاربران را ثبت نمی‌کنم، تغییر نمی‌دهم و به کسی نمی‌دهم.',
@@ -61,13 +62,15 @@ ${errorCard(error)}
 <div class="card">
 <label class="field" for="config">کانفیگ سرور</label>
 <textarea id="config" name="config" required spellcheck="false" autocomplete="off" aria-describedby="config-help">${esc(config)}</textarea>
-<p id="config-help" class="muted">یک لینک vless، vmess، trojan، ss یا hysteria2، یا متن کامل یک فایل ovpn. این کانفیگ عمومی می‌شود، پس برای اهدا یک کاربر جدا بساز و کانفیگ شخصی‌ات را نفرست.</p>
+<p id="config-help" class="muted">یک لینک vless، vmess، trojan، ss یا hysteria2، یا متن کامل یک فایل ovpn. این کانفیگ عمومی می‌شود، پس برای اهدا یک کاربر جدا بساز و کانفیگ شخصی‌ات را نفرست. آدرس سرور هم عمومی می‌شود، پس سروری را که روی اینترنت خانه‌ات است نفرست.</p>
 <label class="field" for="country">کشور سرور</label>
 <select id="country" name="country"><option value="">نمی‌دانم یا در فهرست نیست</option>${options}</select>
 </div>
 <h2>رضایت تو</h2>
 <div class="card">${consents}</div>
-<p class="muted">نام، شماره یا ایمیل نمی‌خواهیم و آی‌پی تو را ذخیره نمی‌کنیم. فقط کانفیگ، کشور، زمان ارسال و همین رضایت ذخیره می‌شود.</p>
+<p class="muted">هر وقت بخواهی می‌توانی سرورت را پس بگیری. HardVPN هم ممکن است هر سروری را قبول نکند یا حذف کند.</p>
+<p class="muted">نام، شماره یا ایمیل نمی‌خواهیم. کانفیگ، کشور، زمان ارسال و همین رضایت ذخیره می‌شود. آی‌پی تو روی دیسک ذخیره نمی‌شود و فقط برای جلوگیری از سوءاستفاده حداکثر ۱۰ دقیقه در حافظه می‌ماند.</p>
+<p class="muted">اگر سرورت منتشر شده باشد، بعد از حذف فقط یک اثر رمزی (هش) از کانفیگ، نسخهٔ رضایت و زمان ارسال و حذف را به‌عنوان مدرک اجازهٔ تو نگه می‌داریم.</p>
 <button>ارسال برای بررسی</button>
 </form>
 <h2>پشیمان شدی؟</h2>

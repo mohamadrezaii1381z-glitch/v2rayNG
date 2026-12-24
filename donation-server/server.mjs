@@ -35,25 +35,17 @@ class HttpError extends Error {
   }
 }
 
-/** Counts per address in memory only: addresses are never written to disk or logged. */
+/** Counts per address in memory only, for one window: addresses are never written to disk or logged. */
 class Limiter {
   constructor(limit) {
     this.limit = limit;
-    this.reset(0);
-  }
-  reset(now) {
     this.counts = new Map();
-    this.startedAt = now;
-  }
-  roll() {
-    if (Date.now() - this.startedAt > WINDOW_MS) this.reset(Date.now());
   }
   hit(key) {
-    this.roll();
+    if (this.counts.size === 0) setTimeout(() => this.counts.clear(), WINDOW_MS).unref();
     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
   }
   exceeded(key) {
-    this.roll();
     return (this.counts.get(key) ?? 0) >= this.limit;
   }
 }

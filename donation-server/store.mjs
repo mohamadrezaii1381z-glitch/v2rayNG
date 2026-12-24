@@ -19,7 +19,7 @@ export class Store {
     this.path = join(directory, 'donations.json');
     this.state = existsSync(this.path)
       ? JSON.parse(readFileSync(this.path, 'utf8'))
-      : { nextNumber: 1, donations: [] };
+      : { nextNumber: 1, donations: [], receipts: [] };
     this.rebuildFeeds();
   }
 
@@ -57,7 +57,11 @@ export class Store {
       submittedAt: new Date().toISOString(),
       removalHash: sha256(code),
     };
-    this.commit({ nextNumber: donation.number + 1, donations: [...this.state.donations, donation] });
+    this.commit({
+      ...this.state,
+      nextNumber: donation.number + 1,
+      donations: [...this.state.donations, donation],
+    });
     return { code };
   }
 
@@ -67,11 +71,18 @@ export class Store {
     this.commit({ ...this.state, donations: this.state.donations.map(approve) });
   }
 
-  /** Rejected, removed and withdrawn servers are deleted, not kept with a flag. */
+  /**
+   * Rejected, removed and withdrawn servers are deleted, not kept with a flag. For one that was
+   * public, a receipt without the configuration stays as proof that its donor had agreed.
+   */
   remove(matches) {
     const kept = this.state.donations.filter((donation) => !matches(donation));
     if (kept.length === this.state.donations.length) return false;
-    this.commit({ ...this.state, donations: kept });
+    const removedAt = new Date().toISOString();
+    const receipts = this.state.donations
+      .filter((donation) => donation.status === 'approved' && matches(donation))
+      .map(({ fingerprint, consentVersion, submittedAt }) => ({ fingerprint, consentVersion, submittedAt, removedAt }));
+    this.commit({ ...this.state, donations: kept, receipts: [...this.state.receipts, ...receipts] });
     return true;
   }
 

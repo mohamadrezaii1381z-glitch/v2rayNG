@@ -63,7 +63,12 @@ test('a donation is published only after approval and disappears on withdrawal',
   assert.equal((await post('/remove', { code: 'wrong' })).status, 404);
   assert.equal((await post('/remove', { code })).status, 200);
   assert.equal(await xrayFeed(), '');
-  assert.ok(!readFileSync(join(directory, 'donations.json'), 'utf8').includes(UUID));
+  const saved = readFileSync(join(directory, 'donations.json'), 'utf8');
+  assert.ok(!saved.includes(UUID));
+  const { receipts } = JSON.parse(saved);
+  assert.equal(receipts.length, 1);
+  assert.deepEqual(Object.keys(receipts[0]), ['fingerprint', 'consentVersion', 'submittedAt', 'removedAt']);
+  assert.equal(receipts[0].fingerprint, pending.fingerprint);
 });
 
 test('every consent is required and nothing is stored without it', async () => {
@@ -113,11 +118,26 @@ test('unusable or unsafe configurations are refused', () => {
   for (const config of refused) assert.throws(() => parseDonation(config), InvalidConfig, config);
 });
 
+test('a tunnel without encryption is refused', () => {
+  const refused = [
+    VLESS.replace('reality', 'none'), VLESS.replace('security=reality&', ''),
+    'trojan://pw@8.8.8.8:80?security=none',
+    `ss://${Buffer.from('none:pw').toString('base64url')}@8.8.8.8:8388`, 'ss://plain:pw@8.8.8.8:8388',
+    vmess({ add: 'a.hardvpn-test.net', port: 80, id: UUID, scy: 'none' }),
+    vmess({ add: 'a.hardvpn-test.net', port: 80, id: UUID, scy: 'zero', tls: '' }),
+    OVPN.replace('client', 'client\ncipher none'),
+    OVPN.replace('client', 'client\ndata-ciphers AES-256-GCM:none'),
+  ];
+  for (const config of refused) assert.throws(() => parseDonation(config), /رمزنگاری نشده/, config);
+  parseDonation(VLESS.replace('security=reality', 'encryption=mlkem768x25519plus.native.0rtt.key'));
+  parseDonation(OVPN.replace('client', 'client\ncipher AES-256-GCM'));
+  assert.equal(parseDonation(vmess({ add: 'a.hardvpn-test.net', port: 80, id: UUID, scy: 'auto' })).warnings.length, 1);
+});
+
 test('accepted link types keep their settings and lose the donor label', () => {
   assert.equal(parseDonation(`${VLESS}#x`).config, VLESS);
   assert.deepEqual(parseDonation(VLESS).warnings, []);
-  assert.equal(parseDonation(VLESS.replace('reality', 'none')).warnings.length, 1);
-  for (const link of ['trojan://pw@8.8.8.8:443?sni=a.com', 'ss://YWVzOnB3@8.8.8.8:8388',
+  for (const link of ['trojan://pw@8.8.8.8:443?sni=a.com', 'ss://YWVzLTI1Ni1nY206cHc@8.8.8.8:8388', 'ss://2022-blake3-aes-128-gcm:cHc%3D@8.8.8.8:8388',
     'hysteria2://pw@8.8.8.8:443?sni=a.com', 'trojan://pw@[2606:4700::1]:443']) {
     assert.equal(parseDonation(link).config, link);
   }

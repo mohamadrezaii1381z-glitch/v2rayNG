@@ -42,6 +42,7 @@ private val TERMS = listOf(
 
 private val VPN_DATA = listOf(
     TermsSection(R.string.hv_vpn_data_use_title, R.string.hv_vpn_data_use_body),
+    TermsSection(R.string.hv_vpn_data_direct_title, R.string.hv_vpn_data_direct_body),
     TermsSection(R.string.hv_vpn_data_seen_title, R.string.hv_vpn_data_seen_body),
     TermsSection(R.string.hv_vpn_data_public_title, R.string.hv_vpn_data_public_body),
 )
@@ -107,21 +108,38 @@ private fun WelcomePage(
 ) {
     HardVpnPage(
         bottomBar = {
-            Row(
+            // Pinned, so that nobody has to scroll to find out how to go on.
+            Column(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PrimaryButton(text = dismissLabel, onClick = onDismiss, outlined = true)
-                PrimaryButton(
-                    text = confirmLabel,
-                    onClick = onConfirm,
-                    modifier = Modifier.weight(1f),
-                    enabled = checked,
-                )
+                HardVpnCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Text(text = consent, color = Color.White, fontSize = 16.sp, lineHeight = 25.sp)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PrimaryButton(text = dismissLabel, onClick = onDismiss, outlined = true)
+                    PrimaryButton(
+                        text = confirmLabel,
+                        onClick = onConfirm,
+                        modifier = Modifier.weight(1f),
+                        enabled = checked,
+                    )
+                }
             }
         },
     ) {
@@ -131,7 +149,7 @@ private fun WelcomePage(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             sections.forEach { section ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -139,22 +157,9 @@ private fun WelcomePage(
                     Text(
                         text = stringResource(section.body),
                         color = Color.White,
-                        fontSize = 14.sp,
-                        lineHeight = 24.sp,
+                        fontSize = 16.sp,
+                        lineHeight = 26.sp,
                     )
-                }
-            }
-            HardVpnCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
-                        .heightIn(min = 56.dp)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Checkbox(checked = checked, onCheckedChange = null)
-                    Text(text = consent, color = Color.White, fontSize = 14.sp, lineHeight = 22.sp)
                 }
             }
         }

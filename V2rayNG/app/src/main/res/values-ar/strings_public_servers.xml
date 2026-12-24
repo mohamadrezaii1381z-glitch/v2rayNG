@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="hv_public_server">خادم عام</string>
-    <string name="hv_donated_source">خوادم متبرَّع بها</string>
-    <string name="hv_donate_server">التبرع بخادم</string>
-</resources>

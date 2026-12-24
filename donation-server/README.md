@@ -28,8 +28,9 @@ donate.example.com {
 }
 ```
 
-Set `TRUST_PROXY=1` only behind such a proxy. Turn off, or shorten, the proxy's access log: the form
-tells donors that their address is not stored.
+Set `TRUST_PROXY=1` only behind such a proxy. **Required:** keep the access log of the proxy, and of
+any CDN or load balancer in front of it, off. The form tells donors that their address is not stored,
+which is untrue with an access log. Caddy writes none unless a `log` directive is added.
 
 Then set `DonatedServers.BASE_URL` in the app to the HTTPS address and make a new build. While it is
 empty the app shows neither donated servers nor the donate button.
@@ -38,7 +39,15 @@ empty the app shows neither donated servers nor the donate button.
 
 `DATA_DIR/donations.json` (mode 0600) holds the configuration, country, time, consent version and a
 hash of the removal code. It is not encrypted, so treat backups as secrets. Rejected, removed and
-withdrawn servers are deleted. Change `CONSENT_VERSION` whenever the consent text changes.
+withdrawn servers are deleted. For one that was public, a receipt stays as proof of consent: hash of
+the configuration, consent version, and submit and removal times. How long to keep receipts is not
+decided; nothing deletes them yet. Client addresses are only in memory, for at most 10 minutes.
+
+Change `CONSENT_VERSION` whenever the consent text changes, and add its English copy to
+[CONSENT.md](CONSENT.md).
+
+Configurations whose tunnel is not encrypted are refused, as Google Play requires encryption between
+the phone and the VPN server.
 
 ## Limits
 

@@ -48,6 +48,28 @@ function checkPort(raw) {
 const refuseInsecure = () =>
   refuse('در این کانفیگ بررسی گواهی TLS خاموش است (insecure). لطفاً گواهی معتبر بگذارید.');
 
+// Google Play requires the traffic between the phone and the VPN server to be encrypted.
+const refuseUnencrypted = () =>
+  refuse('اتصال این سرور رمزنگاری نشده است. سروری با رمزنگاری (مثلاً TLS یا Reality) بفرستید.');
+
+const SS_CIPHERS = /^(?:aes-(?:128|256)-gcm|x?chacha20(?:-ietf)?-poly1305|2022-blake3-[a-z0-9-]+)$/;
+
+function isEncrypted(url) {
+  const security = url.searchParams.get('security') ?? '';
+  if (url.protocol === 'vless:') {
+    return ['tls', 'reality'].includes(security) || !['', 'none'].includes(url.searchParams.get('encryption') ?? '');
+  }
+  // The app uses TLS for a trojan link that does not name a security layer.
+  if (url.protocol === 'trojan:') return ['', 'tls', 'reality'].includes(security);
+  if (url.protocol !== 'ss:') return true; // hysteria2 always runs over QUIC
+  let user = url.username;
+  try {
+    user = decodeURIComponent(user);
+  } catch { /* not percent-encoded */ }
+  const method = url.password ? user : (decodeBase64(user) ?? user).split(':')[0];
+  return SS_CIPHERS.test(method.toLowerCase());
+}
+
 function decodeBase64(text) {
   const compact = text.replace(/\s+/g, '');
   if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(compact)) return null;
@@ -66,6 +88,7 @@ function parseVmess(text) {
   }
   if (['1', 'true'].includes(String(fields.insecure ?? fields.allowInsecure ?? ''))) refuseInsecure();
   if (!fields.id) refuse('شناسهٔ کاربر (id) در لینک vmess نیست.');
+  if (!fields.tls && ['none', 'zero'].includes(String(fields.scy ?? '').toLowerCase())) refuseUnencrypted();
   const clean = {};
   for (const key of VMESS_KEYS) {
     if (fields[key] !== undefined && fields[key] !== null) clean[key] = String(fields[key]);
@@ -99,9 +122,7 @@ function parseLink(text) {
   checkPort(url.port);
   if (!url.username) refuse('شناسه یا رمز سرور در لینک نیست.');
   if (INSECURE_KEYS.some((key) => ['1', 'true'].includes(url.searchParams.get(key) ?? ''))) refuseInsecure();
-  const security = url.searchParams.get('security') ?? '';
-  const warnings = url.protocol === 'vless:' && !['tls', 'reality'].includes(security)
-    ? ['لایهٔ TLS یا Reality ندارد'] : [];
+  if (!isEncrypted(url)) refuseUnencrypted();
   // The donor's own label is dropped: it is free text that would otherwise reach every user.
   const hashAt = text.indexOf('#');
   const link = hashAt < 0 ? text : text.slice(0, hashAt);
@@ -110,7 +131,7 @@ function parseLink(text) {
     kind: 'xray',
     protocol: url.protocol.slice(0, -1),
     config: link,
-    warnings,
+    warnings: [],
   };
 }
 
@@ -120,6 +141,7 @@ const OVPN_REFUSED = new Set([
   'secret', 'fragment', 'http-proxy', 'socks-proxy', 'pkcs11-id', 'static-challenge', 'server',
   'mode', 'tls-server',
 ]);
+const OVPN_CIPHER_OPTIONS = new Set(['cipher', 'data-ciphers', 'data-ciphers-fallback', 'ncp-ciphers', 'tls-cipher']);
 const OVPN_KEPT = new Set([
   'client', 'tls-client', 'pull', 'dev', 'dev-type', 'nobind', 'float', 'cipher', 'data-ciphers',
   'data-ciphers-fallback', 'ncp-ciphers', 'auth', 'remote-cert-tls', 'verify-x509-name',
@@ -165,6 +187,7 @@ function parseOvpn(text) {
       refuse(`گزینهٔ ${name} پشتیبانی نمی‌شود.`);
     } else if (OVPN_KEPT.has(name)) {
       if ((name === 'dev' || name === 'dev-type') && !/^tun/i.test(args[0] ?? '')) refuse('فقط حالت tun پشتیبانی می‌شود.');
+      if (OVPN_CIPHER_OPTIONS.has(name) && /(?:^|[:-])(?:none|e?null)(?:$|[:-])/i.test(args[0] ?? '')) refuseUnencrypted();
       options.push([name, ...args].join(' '));
     }
   }
