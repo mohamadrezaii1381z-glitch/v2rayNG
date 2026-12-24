@@ -335,6 +335,7 @@ fun ServerRow(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    caption: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     val shape = remember { RoundedCornerShape(16.dp) }
@@ -369,6 +370,16 @@ fun ServerRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (caption != null) {
+                Text(
+                    text = caption,
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         trailing()
     }

@@ -71,6 +71,7 @@ data class HardVpnUiState(
     val banner: UiBanner? = null,
     val wireGuard: WireGuardUiState = WireGuardUiState(),
     val openVpn: OpenVpnUiState = OpenVpnUiState(),
+    val termsAccepted: Boolean = true,
 ) {
     val isConnected: Boolean get() = phase == ConnectionPhase.Connected
     val isBusy: Boolean get() = phase == ConnectionPhase.Connecting ||
@@ -108,7 +109,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private fun localized(@StringRes id: Int, vararg args: Any): String =
         AppLocaleManager.localizedContext(app).getString(id, *args)
 
-    private val _uiState = MutableStateFlow(HardVpnUiState())
+    private val _uiState = MutableStateFlow(HardVpnUiState(termsAccepted = repository.termsAccepted()))
     val uiState: StateFlow<HardVpnUiState> = _uiState.asStateFlow()
 
     private val connectGuard = AtomicBoolean(false)
@@ -152,6 +153,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         reconcileOpenVpnSession()
         loadOpenVpn()
         OpenVpnUpdateWorker.schedule(app)
+        viewModelScope.launch {
+            if (repository.syncDonatedSource()) loadDomain(ConfigDomain.Explore)
+        }
     }
 
     /**
@@ -1722,6 +1726,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             withContext(Dispatchers.IO) { runCatching { openVpnEngine.disconnect() } }
         }
+    }
+
+    fun acceptTerms() {
+        repository.acceptTerms()
+        _uiState.value = _uiState.value.copy(termsAccepted = true)
     }
 
     fun requestEngineRestart() {
