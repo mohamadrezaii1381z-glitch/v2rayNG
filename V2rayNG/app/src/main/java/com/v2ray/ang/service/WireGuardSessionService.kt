@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -56,7 +57,9 @@ class WireGuardSessionService : Service() {
             channelNameRes = R.string.notification_channel_service,
             importance = android.app.NotificationManager.IMPORTANCE_LOW,
         ) {
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            }
         }
 
         val contentIntent = PendingIntent.getActivity(

@@ -38,7 +38,7 @@ disable it; a missing library crashes Connect at runtime with
 `UnsatisfiedLinkError`.
 
 Supported ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`.
-Redmi Note 12 (Snapdragon 685 / Dimensity 1080 variants) is **arm64-v8a**.
+Most current phones are **arm64-v8a**.
 
 ## Windows (Git Bash / MSYS2 UCRT64) build prerequisites
 
@@ -124,8 +124,8 @@ So: clone (with submodules), open `V2rayNG/` in Android Studio, sync, build.
 Native and APK builds require a machine with JDK/Android SDK/NDK. Until a
 build has actually run and the APK inspected for
 `lib/arm64-v8a/libhev-socks5-tunnel.so`, treat connectivity as **not
-device-verified**; final confirmation is a real connection on the Redmi
-Note 12.
+device-verified**; final confirmation is a real connection on an
+arm64-v8a phone.
 
 ## AmneziaWG (WireGuard section) engine
 

@@ -12,6 +12,23 @@ foreach(required openvpn3/client/ovpncli.cpp mbedtls/framework/CMakeLists.txt as
     endif()
 endforeach()
 
+# Keeps the folders of the build machine, which can hold a user name, out of the library.
+# On Windows the compiler writes some NDK paths with backslashes, so both spellings are mapped.
+get_filename_component(MODULE_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../.. ABSOLUTE)
+foreach(mapping "${MODULE_ROOT}|." "${ANDROID_NDK}|ndk")
+    string(REPLACE "|" ";" mapping "${mapping}")
+    list(GET mapping 0 folder)
+    list(GET mapping 1 replacement)
+    file(TO_CMAKE_PATH "${folder}" folder)
+    file(TO_NATIVE_PATH "${folder}" native_folder)
+    add_compile_options("-ffile-prefix-map=${folder}=${replacement}")
+    if(NOT native_folder STREQUAL folder)
+        add_compile_options("-ffile-prefix-map=${native_folder}=${replacement}")
+    endif()
+endforeach()
+# Lambda names in debug information ignore the mapping, and debug APKs are packaged unstripped.
+add_compile_options($<$<CONFIG:Debug>:-g0>)
+
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)

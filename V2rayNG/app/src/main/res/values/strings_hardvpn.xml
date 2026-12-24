@@ -30,8 +30,6 @@
     <string name="hv_download">Download</string>
     <string name="hv_upload">Upload</string>
     <string name="hv_server_none">No server selected</string>
-    <string name="hv_server_choose">Choose a server</string>
-    <string name="hv_server_auto">Smart pick: fastest server</string>
     <string name="hv_server_unknown">Server</string>
     <string name="hv_sponsors">Sponsors &amp; support</string>
     <string name="hv_picker_title">Select server</string>
@@ -84,4 +82,9 @@
     <string name="hv_profiles">Profiles</string>
     <string name="hv_sort">Sort</string>
     <string name="hv_last_update">Last update: %1$s</string>
+    <string name="hv_server_fastest">Fastest server</string>
+    <string name="hv_server_fastest_short">Fastest</string>
+    <string name="hv_server_change">Change</string>
+    <string name="hv_recents">Recent servers</string>
+    <string name="hv_recents_empty">Servers you connect to will appear here.</string>
 </resources>
