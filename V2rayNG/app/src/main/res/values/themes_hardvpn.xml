@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- HardVPN is always dark: without this, light mode flashes white at launch. -->
+    <style name="AppThemeHardVpn" parent="AppThemeDayNight.NoActionBar">
+        <item name="android:windowBackground">#FF030816</item>
+    </style>
+</resources>

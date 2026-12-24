@@ -67,6 +67,7 @@
             android:name=".ui.hardvpn.HardVpnActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:theme="@style/AppThemeHardVpn"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -302,7 +303,7 @@
 
         <receiver
             android:name=".receiver.WidgetProvider"
-            android:exported="true"
+            android:exported="false"
             android:process=":daemon">
             <meta-data
                 android:name="android.appwidget.provider"

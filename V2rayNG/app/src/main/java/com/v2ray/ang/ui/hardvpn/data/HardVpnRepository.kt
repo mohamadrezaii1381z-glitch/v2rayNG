@@ -1,10 +1,13 @@
 package com.v2ray.ang.ui.hardvpn.data
 
+import androidx.annotation.StringRes
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.handler.AngConfigManager
+import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.ui.hardvpn.ConfigDomain
@@ -38,6 +41,10 @@ import java.util.UUID
  */
 class HardVpnRepository(private val app: AngApplication) {
 
+    /** Resolved per call, so a language change in the app applies without a restart. */
+    private fun localized(@StringRes id: Int, vararg args: Any): String =
+        AppLocaleManager.localizedContext(app).getString(id, *args)
+
     companion object {
         /** Bucket id for configurations the user imported by hand. */
         const val MANUAL_BUCKET = "hardvpn_manual"
@@ -49,7 +56,17 @@ class HardVpnRepository(private val app: AngApplication) {
         private const val AUTO_SELECT_HOME = "hardvpn_auto_select_home"
         private const val ACTIVE_DOMAIN = "hardvpn_active_domain"
         private const val WG_PROFILES = "hardvpn_wg_profiles"
+        private const val AUTO_PING_MEASURED_AT = "hardvpn_auto_ping_measured_at"
         private const val WG_ACTIVE_PROFILE = "hardvpn_wg_active_profile"
+
+        /** URLs, host names, IPv4 addresses (each with an optional port) and UUIDs, in this order. */
+        private val TECHNICAL_TOKENS = listOf(
+            Regex("(?i)[a-z][a-z0-9+.-]*://\\S+"),
+            Regex("(?i)\\b(?:[a-z0-9-]+\\.)+[a-z]{2,}\\b(?::\\d{1,5})?"),
+            Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b(?::\\d{1,5})?"),
+            Regex("(?i)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b"),
+        )
+        private val WHITESPACE = Regex("\\s+")
     }
 
     private fun sourcesKey(domain: ConfigDomain) = "${PREFIX}sources_${domain.storageTag}"
@@ -124,7 +141,7 @@ class HardVpnRepository(private val app: AngApplication) {
     suspend fun loadManual(): List<SafeServer> = withContext(Dispatchers.IO) {
         val servers = ArrayList<SafeServer>()
         MmkvManager.decodeServerList(MANUAL_BUCKET).forEach { guid ->
-            toSafeServer(guid, ConfigDomain.Manual, MANUAL_BUCKET, "Manual import")
+            toSafeServer(guid, ConfigDomain.Manual, MANUAL_BUCKET, localized(R.string.hardvpn_msg_label_manual))
                 ?.let { servers.add(it) }
         }
         loadSources(ConfigDomain.Manual).forEach { source ->
@@ -161,7 +178,7 @@ class HardVpnRepository(private val app: AngApplication) {
             ?.takeIf { it > 0L }
         return SafeServer(
             guid = guid,
-            displayName = remark.ifBlank { "Unnamed server" },
+            displayName = remark.ifBlank { localized(R.string.hardvpn_msg_unnamed_server) },
             location = location,
             countryCode = countryCode,
             pingMs = ping,
@@ -179,20 +196,8 @@ class HardVpnRepository(private val app: AngApplication) {
     private fun sanitizeName(raw: String?): String {
         var text = raw.orEmpty().trim()
         if (text.isEmpty()) return ""
-        text = text.replace(Regex("(?i)[a-z][a-z0-9+.-]*://\\S+"), " ")
-        text = text.replace(
-            Regex("(?i)\\b(?:[a-z0-9-]+\\.)+[a-z]{2,}\\b(?::\\d{1,5})?"),
-            " "
-        )
-        text = text.replace(
-            Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b(?::\\d{1,5})?"),
-            " "
-        )
-        text = text.replace(
-            Regex("(?i)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b"),
-            " "
-        )
-        text = text.replace(Regex("\\s+"), " ").trim().trim('-', '_', '|', ':')
+        TECHNICAL_TOKENS.forEach { text = text.replace(it, " ") }
+        text = text.replace(WHITESPACE, " ").trim().trim('-', '_', '|', ':')
         return text.take(48)
     }
 
@@ -252,15 +257,15 @@ class HardVpnRepository(private val app: AngApplication) {
         val trimmedUrl = url.trim()
         val displayName = sanitizeName(name).ifBlank { "Source" }
 
-        if (trimmedUrl.isEmpty()) return@withContext AddSourceResult.Rejected("Subscription URL is required")
+        if (trimmedUrl.isEmpty()) return@withContext AddSourceResult.Rejected(localized(R.string.hardvpn_msg_url_required))
         if (!Utils.isValidSubUrl(trimmedUrl)) {
-            return@withContext AddSourceResult.Rejected("This is not a supported subscription URL")
+            return@withContext AddSourceResult.Rejected(localized(R.string.hardvpn_msg_url_unsupported))
         }
         val duplicate = ConfigDomain.entries
             .flatMap { sourceIds(it) }
             .any { MmkvManager.decodeSubscription(it)?.url == trimmedUrl }
         if (duplicate) {
-            return@withContext AddSourceResult.Rejected("This source already exists")
+            return@withContext AddSourceResult.Rejected(localized(R.string.hardvpn_msg_source_exists))
         }
 
         val sourceId = UUID.randomUUID().toString()
@@ -272,7 +277,7 @@ class HardVpnRepository(private val app: AngApplication) {
             updateInterval = 1440L,
         )
         runCatching { MmkvManager.encodeSubscription(sourceId, item) }
-            .onFailure { return@withContext AddSourceResult.Rejected("Could not save the source") }
+            .onFailure { return@withContext AddSourceResult.Rejected(localized(R.string.hardvpn_msg_source_save_failed)) }
 
         storeSourceIds(domain, sourceIds(domain) + sourceId)
 
@@ -373,7 +378,7 @@ class HardVpnRepository(private val app: AngApplication) {
             return@withContext ManualImportResult(
                 importedConfigs = 0,
                 importedSubscriptions = 0,
-                message = "Nothing to import",
+                message = localized(R.string.hardvpn_msg_import_nothing),
                 success = false,
             )
         }
@@ -389,7 +394,7 @@ class HardVpnRepository(private val app: AngApplication) {
                 is AddSourceResult.Added -> ManualImportResult(
                     importedConfigs = 0,
                     importedSubscriptions = 1,
-                    message = "Subscription added to Import Config",
+                    message = localized(R.string.hardvpn_msg_import_sub_added),
                     success = true,
                 )
 
@@ -411,14 +416,14 @@ class HardVpnRepository(private val app: AngApplication) {
             return@withContext ManualImportResult(
                 importedConfigs = 0,
                 importedSubscriptions = 0,
-                message = "No supported configuration was found in the input",
+                message = localized(R.string.hardvpn_msg_import_unsupported),
                 success = false,
             )
         }
         ManualImportResult(
             importedConfigs = configs,
             importedSubscriptions = subscriptions,
-            message = if (configs == 1) "1 configuration imported" else "$configs configurations imported",
+            message = localized(R.string.hardvpn_msg_import_done, configs),
             success = true,
         )
     }
@@ -508,10 +513,10 @@ class HardVpnRepository(private val app: AngApplication) {
             peerCount = summary.peerCount,
             isAmnezia = summary.isAmnezia,
         )
-        var error = "Secure configuration storage is unavailable. Unlock your device and retry."
+        var error = localized(R.string.hardvpn_msg_wg_storage_unavailable)
         return try {
             wireGuardStore.save(id, configText)
-            error = "The profile list could not be stored. Check available device storage and retry."
+            error = localized(R.string.hardvpn_msg_wg_index_failed)
             check(storeWireGuardProfiles(listOf(profile) + wireGuardProfiles())) {
                 "WireGuard profile index write failed"
             }
@@ -562,6 +567,23 @@ class HardVpnRepository(private val app: AngApplication) {
             .filter { it.hasMeasuredPing }
             .minByOrNull { it.pingMs ?: Long.MAX_VALUE }
 
+    /** When automatic selection last finished a latency test, 0 when its results are void. */
+    fun autoPingMeasuredAt(): Long = MmkvManager.decodeSettingsLong(AUTO_PING_MEASURED_AT, 0L)
+
+    fun setAutoPingMeasuredAt(atMillis: Long) {
+        MmkvManager.encodeSettings(AUTO_PING_MEASURED_AT, atMillis)
+    }
+
+    /** Forgets earlier results, so every value read afterwards comes from the next test. */
+    suspend fun clearPings(guids: List<String>) = withContext(Dispatchers.IO) {
+        MmkvManager.clearAllTestDelayResults(guids)
+    }
+
+    /** Raw test results: 0 without a result, negative for a server that did not answer. */
+    suspend fun testDelays(guids: List<String>): Map<String, Long> = withContext(Dispatchers.IO) {
+        guids.associateWith { MmkvManager.decodeServerAffiliationInfo(it)?.testDelayMillis ?: 0L }
+    }
+
     fun persistedPing(guid: String): Long? =
         MmkvManager.decodeServerAffiliationInfo(guid)
             ?.testDelayMillis
@@ -572,7 +594,7 @@ class HardVpnRepository(private val app: AngApplication) {
         val guid = MmkvManager.getSelectServer() ?: return ""
         if (guid.isBlank()) return ""
         val profile = MmkvManager.decodeServerConfig(guid) ?: return ""
-        return sanitizeName(profile.remarks).ifBlank { "Unnamed server" }
+        return sanitizeName(profile.remarks).ifBlank { localized(R.string.hardvpn_msg_unnamed_server) }
     }
 
     fun activeServerCountryCode(): String? {

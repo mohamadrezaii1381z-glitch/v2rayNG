@@ -17,7 +17,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.helper.NotificationHelper
-import com.v2ray.ang.ui.main.MainActivity
+import com.v2ray.ang.ui.hardvpn.HardVpnActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.SafeDisplayText
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +70,7 @@ object NotificationManager {
 
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
-        val startMainIntent = Intent(service, MainActivity::class.java)
+        val startMainIntent = Intent(service, HardVpnActivity::class.java)
         val contentPendingIntent = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_CONTENT, startMainIntent, flags)
 
         val stopV2RayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)

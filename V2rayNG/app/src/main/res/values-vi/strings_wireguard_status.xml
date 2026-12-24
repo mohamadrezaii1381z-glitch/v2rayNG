@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_server_not_responding">Máy chủ WireGuard không phản hồi</string>
+</resources>

@@ -1,14 +1,22 @@
 package com.v2ray.ang.ui.hardvpn
 
 import android.app.Application
+import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AngApplication
+import com.v2ray.ang.R
+import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.service.WireGuardSessionService
+import com.v2ray.ang.ui.hardvpn.data.AutoSelectPolicy
 import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
+import com.v2ray.ang.ui.hardvpn.data.EngineStopPolicy
+import com.v2ray.ang.ui.hardvpn.data.ExclusiveTunnel
 import com.v2ray.ang.ui.hardvpn.data.HardVpnConnectionCoordinator
 import com.v2ray.ang.ui.hardvpn.data.HardVpnEngine
 import com.v2ray.ang.ui.hardvpn.data.HardVpnRepository
+import com.v2ray.ang.ui.hardvpn.data.TunnelResponseMonitor
 import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigSupport
 import com.v2ray.ang.ui.hardvpn.data.WireGuardEngine
 import com.v2ray.ang.ui.hardvpn.data.toOwner
@@ -18,7 +26,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -80,11 +87,15 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private val app = application as AngApplication
     val repository = HardVpnRepository(app)
     private val engine = HardVpnEngine(app)
-    private val wireGuardEngine = WireGuardEngine(app)
+    private val wireGuardEngine = WireGuardEngine.get(app)
 
     /** Profile chosen by [prepareWireGuardConnection], consumed by [startWireGuard]. */
     @Volatile
     private var pendingWireGuardProfileId: String? = null
+
+    /** Resolved per call, so a language change in the app applies without a restart. */
+    private fun localized(@StringRes id: Int, vararg args: Any): String =
+        AppLocaleManager.localizedContext(app).getString(id, *args)
 
     private val _uiState = MutableStateFlow(HardVpnUiState())
     val uiState: StateFlow<HardVpnUiState> = _uiState.asStateFlow()
@@ -105,6 +116,14 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
      */
     @Volatile
     private var connectionOperation: Long = 0L
+
+    /** An Xray start was requested and the daemon has neither confirmed nor refused it yet. */
+    private var engineStartUnconfirmed = false
+
+    private var wireGuardResponse = TunnelResponseMonitor()
+
+    /** When the user last cancelled an Xray start, null once the daemon stopped. */
+    private var engineStartCancelledAt: Long? = null
     private var initialized = false
 
     init {
@@ -113,7 +132,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // First-launch geodata initialization, off the main thread: install
         // geosite.dat/geoip.dat from the APK assets as soon as HardVPN opens
         // so a fresh install can connect without ever opening the upstream
-        // main screen. engine.start() re-checks synchronously before the
+        // main screen. startEngine() re-checks before the
         // core starts, so this is an optimization, not the only guarantee.
         viewModelScope.launch {
             withContext(Dispatchers.IO) { engine.prepareGeoAssets() }
@@ -131,13 +150,34 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
      *    confirmed → Connected; not yet → Connecting/"Waiting for first
      *    handshake" with the handshake watch resumed; ownership marked; a
      *    valid idle tunnel is never torn down just for lacking a handshake);
+     *  - UNKNOWN (a start or stop of the previous screen is still running) →
+     *    wait for it, and never treat it as DOWN;
      *  - anything else → clear the persisted id and ensure no stale session
      *    notification survives, so the UI can never claim a dead tunnel.
      */
     private fun reconcileWireGuardSession() {
         viewModelScope.launch {
-            val state = withContext(Dispatchers.IO) { wireGuardEngine.state() }
+            val operationAtLaunch = HardVpnConnectionCoordinator.currentOperation()
+            var state = wireGuardEngine.state()
+            var waited = 0L
+            while (state == WireGuardEngine.TunnelState.UNKNOWN && waited < WG_TRANSITION_TIMEOUT_MS) {
+                delay(STOP_CONFIRM_POLL_MS)
+                waited += STOP_CONFIRM_POLL_MS
+                state = wireGuardEngine.state()
+            }
+            // The user already started something else here; that operation owns the state now.
+            if (!HardVpnConnectionCoordinator.isCurrent(operationAtLaunch)) return@launch
             val persisted = repository.wireGuardActiveProfileId()
+            if (state == WireGuardEngine.TunnelState.UNKNOWN) {
+                if (persisted != null) {
+                    _uiState.value = _uiState.value.copy(
+                        phase = ConnectionPhase.Error,
+                        statusMessage = localized(R.string.hardvpn_msg_wg_stop_unconfirmed),
+                        wireGuard = _uiState.value.wireGuard.copy(activeProfileId = persisted),
+                    )
+                }
+                return@launch
+            }
             if (state == WireGuardEngine.TunnelState.UP && persisted != null) {
                 val configText = repository.wireGuardConfigText(persisted)
                 if (configText == null) {
@@ -168,7 +208,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     // after a real handshake, and a valid idle tunnel is kept.
                     _uiState.value = _uiState.value.copy(
                         phase = ConnectionPhase.Connecting,
-                        statusMessage = "Waiting for first handshake",
+                        statusMessage = localized(R.string.hardvpn_msg_wg_waiting_handshake),
                         sessionStartedAt = 0L,
                         wireGuard = _uiState.value.wireGuard.copy(activeProfileId = persisted),
                     )
@@ -230,7 +270,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // stale Connected for a tunnel the backend already closed.
         viewModelScope.launch {
             wireGuardEngine.stateChanges.collect { state ->
-                if (state == WireGuardEngine.TunnelState.DOWN) onTunnelDownFromBackend()
+                // Ask again: a queued DOWN may belong to a tunnel that was replaced since.
+                if (state == WireGuardEngine.TunnelState.DOWN &&
+                    wireGuardEngine.state() == WireGuardEngine.TunnelState.DOWN
+                ) onTunnelDownFromBackend()
             }
         }
     }
@@ -262,7 +305,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             sessionStartedAt = 0L,
             wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
         )
-        showBanner("The WireGuard tunnel stopped")
+        showBanner(localized(R.string.hardvpn_msg_wg_stopped))
     }
 
     /**
@@ -278,6 +321,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         if (_uiState.value.wireGuard.activeProfileId == null &&
             repository.wireGuardActiveProfileId() == null
         ) return
+        // Invalidates a WireGuard start that is still running, so it cannot come up later.
+        if (_uiState.value.wireGuard.activeProfileId != null) HardVpnConnectionCoordinator.nextOperation()
         stopWireGuardSessionSupport()
         _uiState.value = _uiState.value.copy(
             wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
@@ -292,6 +337,14 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineRunning() {
+        val tracksWireGuard = _uiState.value.wireGuard.activeProfileId != null
+        // Nothing new, or an answer sent before the stop that is now in progress.
+        if (!tracksWireGuard && (_uiState.value.isConnected ||
+                    _uiState.value.phase == ConnectionPhase.Disconnecting)
+        ) return
+        engineStartUnconfirmed = false
+        connectTimeoutJob?.cancel()
+        connectGuard.set(false)
         clearWireGuardSessionIfTracking()
         HardVpnConnectionCoordinator.markActive(repository.activeDomain().toOwner())
         val startedAt = engine.sessionStartedAtMillis()
@@ -309,6 +362,16 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineStarted() {
+        engineStartUnconfirmed = false
+        if (_uiState.value.wireGuard.activeProfileId == null) {
+            // The stop in progress is repeated until the daemon confirms it.
+            if (_uiState.value.phase == ConnectionPhase.Disconnecting) return
+            if (EngineStopPolicy.isCancelledStart(engineStartCancelledAt, SystemClock.elapsedRealtime())) {
+                engineStartCancelledAt = null
+                viewModelScope.launch { stopEngineAndAwait() }
+                return
+            }
+        }
         clearWireGuardSessionIfTracking()
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
@@ -329,6 +392,13 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // phase or release WireGuard ownership — only the backend's own tunnel
         // events (or a confirmed disconnect) may do that.
         if (_uiState.value.wireGuard.activeProfileId != null) return
+        engineStartCancelledAt = null
+        markEngineStopped()
+    }
+
+    /** Resets the shared connection state once the Xray daemon is known to be stopped. */
+    private fun markEngineStopped() {
+        engineStartUnconfirmed = false
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         HardVpnConnectionCoordinator.markIdle()
@@ -347,12 +417,15 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineFailure(rawMessage: String?) {
+        engineStartUnconfirmed = false
         // A daemon start failure while a WireGuard session is tracked belongs to a
         // competing Xray start attempt, not to the tunnel this UI is showing; the
         // backend's own DOWN event decides the WireGuard session's fate.
         if (_uiState.value.wireGuard.activeProfileId != null) return
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
+        // Automatic selection must test again instead of returning to the same server.
+        repository.setAutoPingMeasuredAt(0L)
         _uiState.value = _uiState.value.copy(
             phase = ConnectionPhase.Error,
             statusMessage = sanitizeEngineMessage(rawMessage),
@@ -366,14 +439,14 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
      */
     private fun sanitizeEngineMessage(raw: String?): String {
         val text = raw.orEmpty().trim()
-        if (text.isEmpty()) return "The VPN service could not start"
+        if (text.isEmpty()) return localized(R.string.hardvpn_msg_service_start_failed)
         val cleaned = text
             .replace(Regex("(?i)[a-z][a-z0-9+.-]*://\\S+"), " ")
             .replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b"), " ")
             .replace(Regex("(?i)\\b(?:[a-z0-9-]+\\.)+[a-z]{2,}\\b"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-        return cleaned.take(120).ifEmpty { "The VPN service could not start" }
+        return cleaned.take(120).ifEmpty { localized(R.string.hardvpn_msg_service_start_failed) }
     }
 
     // ------------------------------------------------------------------
@@ -400,7 +473,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // directly (not just the UI flag): UP *or UNKNOWN* blocks Xray until the
         // tunnel's termination is positively confirmed DOWN.
         val wireGuardState = withContext(Dispatchers.IO) { wireGuardEngine.state() }
-        if (wireGuardState != WireGuardEngine.TunnelState.DOWN) {
+        if (wireGuardState != WireGuardEngine.TunnelState.DOWN ||
+            _uiState.value.wireGuard.activeProfileId != null
+        ) {
             stopWireGuardAndAwait()
             if (!HardVpnConnectionCoordinator.isCurrent(operation) ||
                 _uiState.value.phase == ConnectionPhase.Error
@@ -409,16 +484,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 return false
             }
         }
-        if (_uiState.value.isConnected && _uiState.value.wireGuard.activeProfileId != null) {
-            stopWireGuardAndAwait()
-            if (!HardVpnConnectionCoordinator.isCurrent(operation) ||
-                _uiState.value.phase == ConnectionPhase.Error
-            ) {
-                connectGuard.set(false)
-                return false
-            }
-        }
-        if (_uiState.value.isConnected) {
+        if (mayEngineBeRunning()) {
             stopEngineAndAwait()
             if (!HardVpnConnectionCoordinator.isCurrent(operation) ||
                 _uiState.value.phase == ConnectionPhase.Error
@@ -426,12 +492,23 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 connectGuard.set(false)
                 return false
             }
+            // The confirmed stop released both; this request still needs them.
+            connectGuard.set(true)
+            HardVpnConnectionCoordinator.markPending(domain.toOwner())
         }
 
-        val chosen: SafeServer? = withContext(Dispatchers.IO) {
-            if (domain == ConfigDomain.Home && repository.isAutoSelect(ConfigDomain.Home)) {
-                resolveAutoServer()
-            } else {
+        val chosen: SafeServer? = if (repository.isAutoSelect(domain)) {
+            // Shown as Connecting, because testing can take seconds and must be cancellable.
+            _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Connecting, statusMessage = null)
+            val resolved = resolveAutoServer(operation)
+            // Cancelled meanwhile: the cancellation already reset the state and the guard.
+            if (!HardVpnConnectionCoordinator.isCurrent(operation)) return false
+            if (resolved == null) {
+                _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnected)
+            }
+            resolved
+        } else {
+            withContext(Dispatchers.IO) {
                 val selected = repository.selectedGuid(domain)
                 if (selected.isNullOrBlank()) {
                     null
@@ -449,12 +526,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             HardVpnConnectionCoordinator.markIdle()
             showBanner(
                 when {
-                    domain == ConfigDomain.Manual -> "Select a manual configuration first"
-                    domain == ConfigDomain.Explore -> "Select an ExploreVPN server first"
+                    domain == ConfigDomain.Manual -> localized(R.string.hardvpn_msg_select_manual)
+                    domain == ConfigDomain.Explore -> localized(R.string.hardvpn_msg_select_explore)
                     repository.isAutoSelect(ConfigDomain.Home) ->
-                        "No Home server answered the latency test. Add or refresh a source, then retry."
+                        localized(R.string.hardvpn_msg_auto_no_answer)
 
-                    else -> "Select a Home server first"
+                    else -> localized(R.string.hardvpn_msg_select_home)
                 },
                 isError = true
             )
@@ -466,25 +543,46 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         return true
     }
 
+    /** After an error the daemon can still be running: a timeout proves nothing about it. */
+    private fun mayEngineBeRunning(): Boolean =
+        _uiState.value.isConnected || _uiState.value.phase == ConnectionPhase.Error
+
     /**
      * Stops the running engine and suspends until the daemon confirms termination
-     * (phase leaves Connected/Disconnecting) or a bounded timeout elapses. The next
-     * connection is never started before this returns.
+     * (phase leaves Disconnecting) or a bounded timeout elapses. The next connection is
+     * never started before this returns.
+     *
+     * The request is repeated, because a single one is lost when the daemon is still
+     * starting, and its confirmation is lost when the daemon dies; see [EngineStopPolicy].
      */
     private suspend fun stopEngineAndAwait() {
         _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnecting)
-        engine.stop()
-        var waited = 0L
-        while (waited < STOP_CONFIRM_TIMEOUT_MS) {
-            if (_uiState.value.phase == ConnectionPhase.Disconnected ||
-                _uiState.value.phase == ConnectionPhase.Error
-            ) return
-            delay(STOP_CONFIRM_POLL_MS)
-            waited += STOP_CONFIRM_POLL_MS
+        val startedAt = SystemClock.elapsedRealtime()
+        while (true) {
+            val handled = engine.stop()
+            // A StopSuccess event may have finished this while the answer was on its way.
+            if (_uiState.value.phase != ConnectionPhase.Disconnecting) return
+            val waited = SystemClock.elapsedRealtime() - startedAt
+            when (EngineStopPolicy.decide(handled, engineStartUnconfirmed, waited)) {
+                EngineStopPolicy.Decision.Stopped -> {
+                    // Keep engineStartCancelledAt: a very slow start may still report in.
+                    markEngineStopped()
+                    return
+                }
+
+                EngineStopPolicy.Decision.TimedOut -> break
+                EngineStopPolicy.Decision.Retry -> Unit
+            }
+            var polled = 0L
+            while (polled < STOP_REPEAT_MS) {
+                delay(STOP_CONFIRM_POLL_MS)
+                polled += STOP_CONFIRM_POLL_MS
+                if (_uiState.value.phase != ConnectionPhase.Disconnecting) return
+            }
         }
         _uiState.value = _uiState.value.copy(
             phase = ConnectionPhase.Error,
-            statusMessage = "The previous connection did not stop. Try again.",
+            statusMessage = localized(R.string.hardvpn_msg_previous_not_stopped),
         )
     }
 
@@ -498,17 +596,25 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             phase = ConnectionPhase.Connecting,
             statusMessage = null,
         )
-        engine.start()
         val operation = connectionOperation
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { engine.prepareGeoAssets() }
+            // Cancelled before the daemon was asked to start: nothing to undo.
+            if (!HardVpnConnectionCoordinator.isCurrent(operation)) return@launch
+            engineStartUnconfirmed = true
+            engineStartCancelledAt = null
+            engine.start()
+        }
         connectTimeoutJob?.cancel()
         connectTimeoutJob = viewModelScope.launch {
             delay(CONNECT_TIMEOUT_MS)
             if (!HardVpnConnectionCoordinator.isCurrent(operation)) return@launch
             if (_uiState.value.phase == ConnectionPhase.Connecting) {
                 // The daemon never confirmed the tunnel: report it instead of faking success.
+                repository.setAutoPingMeasuredAt(0L)
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Error,
-                    statusMessage = "No response from the VPN service. Try again.",
+                    statusMessage = localized(R.string.hardvpn_msg_service_no_response),
                 )
                 connectGuard.set(false)
             }
@@ -518,6 +624,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun cancelPendingConnection() {
         // Permission denied: no service start was requested, so just release the guard.
         HardVpnConnectionCoordinator.nextOperation()
+        HardVpnConnectionCoordinator.markIdle()
         connectGuard.set(false)
         if (_uiState.value.phase == ConnectionPhase.Connecting) {
             _uiState.value = _uiState.value.copy(
@@ -546,7 +653,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 // state is kept and ownership is NOT released, so Xray can
                 // never start over a possibly-live WireGuard tunnel.
                 viewModelScope.launch {
-                    if (disconnectWireGuardAndVerify()) {
+                    if (disconnectAndVerify(wireGuardEngine)) {
                         HardVpnConnectionCoordinator.markIdle()
                         stopWireGuardSessionSupport()
                         _uiState.value = _uiState.value.copy(
@@ -558,12 +665,13 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     } else {
                         _uiState.value = _uiState.value.copy(
                             phase = ConnectionPhase.Error,
-                            statusMessage = "The WireGuard tunnel could not be confirmed stopped. Try again.",
+                            statusMessage = localized(R.string.hardvpn_msg_wg_stop_unconfirmed),
                         )
                     }
                 }
             } else {
-                engine.stop()
+                if (engineStartUnconfirmed) engineStartCancelledAt = SystemClock.elapsedRealtime()
+                viewModelScope.launch { stopEngineAndAwait() }
             }
         }
     }
@@ -579,8 +687,31 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         HardVpnConnectionCoordinator.nextOperation()
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
-        _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnecting)
-        engine.stop()
+        viewModelScope.launch { stopEngineAndAwait() }
+    }
+
+    /**
+     * Re-checks a displayed connection against the engine that owns it. Events alone are not
+     * enough: a killed daemon sends none, which would leave a stale "Connected" on screen.
+     */
+    fun syncConnectionState() {
+        if (connectGuard.get() || _uiState.value.isBusy) return
+        if (_uiState.value.wireGuard.activeProfileId != null) {
+            if (_uiState.value.isConnected &&
+                wireGuardEngine.state() == WireGuardEngine.TunnelState.DOWN
+            ) onTunnelDownFromBackend()
+            return
+        }
+        // Keep an error message readable; the next connect or stop re-checks the daemon anyway.
+        if (_uiState.value.phase == ConnectionPhase.Error) return
+        val operation = HardVpnConnectionCoordinator.currentOperation()
+        viewModelScope.launch {
+            val handled = engine.queryState()
+            // A running daemon answers with its own Running or NotRunning event.
+            if (handled == false && HardVpnConnectionCoordinator.isCurrent(operation) &&
+                _uiState.value.isConnected
+            ) onEngineStopped()
+        }
     }
 
     fun clearError() {
@@ -595,34 +726,43 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun isVpnMode(): Boolean = engine.isVpnMode()
 
     /**
-     * Bounded auto-select: cached measured results first, then one small real-ping batch.
-     * Never pings every server and never invents a latency value.
+     * Bounded auto-select: a recent measurement first, otherwise one small real-ping batch
+     * across all sources. Never pings every server and never invents a latency value.
      */
-    private suspend fun resolveAutoServer(): SafeServer? {
-        repository.fastestMeasured(ConfigDomain.Home)?.let { return it }
-
-        val candidates = repository.eligibleServers(ConfigDomain.Home)
+    private suspend fun resolveAutoServer(operation: Long): SafeServer? {
+        if (AutoSelectPolicy.isFresh(repository.autoPingMeasuredAt(), System.currentTimeMillis())) {
+            repository.fastestMeasured(ConfigDomain.Home)?.let { return it }
+        }
+        val candidates = AutoSelectPolicy.pickCandidates(
+            repository.eligibleServers(ConfigDomain.Home), MAX_AUTO_PING_SERVERS
+        )
         if (candidates.isEmpty()) return null
 
-        candidates.groupBy { it.sourceId }
-            .entries
-            .take(MAX_AUTO_PING_SOURCES)
-            .forEach { (sourceId, servers) ->
-                engine.startPingBatch(sourceId, servers.take(MAX_AUTO_PING_SERVERS).map { it.guid })
-            }
+        val guids = candidates.map { it.guid }
+        repository.clearPings(guids)
+        // No source id: the test service would otherwise sort or prune that source afterwards.
+        engine.startPingBatch("", guids)
         _uiState.value = _uiState.value.copy(pingRunning = true)
 
+        var delays = emptyMap<String, Long>()
         var waited = 0L
-        while (waited < AUTO_PING_TIMEOUT_MS && viewModelScope.isActive) {
+        var firstAnswerAt: Long? = null
+        while (waited < AUTO_PING_TIMEOUT_MS && HardVpnConnectionCoordinator.isCurrent(operation)) {
             delay(AUTO_PING_POLL_MS)
             waited += AUTO_PING_POLL_MS
-            repository.fastestMeasured(ConfigDomain.Home)?.let { best ->
-                engine.cancelPing()
-                return best
-            }
+            delays = repository.testDelays(guids)
+            if (firstAnswerAt == null && delays.values.any { it > 0L }) firstAnswerAt = waited
+            if (AutoSelectPolicy.isComplete(delays.values, firstAnswerAt?.let { waited - it })) break
         }
         engine.cancelPing()
-        return repository.fastestMeasured(ConfigDomain.Home)
+        _uiState.value = _uiState.value.copy(pingRunning = false)
+
+        val best = candidates
+            .filter { (delays[it.guid] ?: 0L) > 0L }
+            .minByOrNull { delays.getValue(it.guid) }
+            ?: return null
+        repository.setAutoPingMeasuredAt(System.currentTimeMillis())
+        return best.copy(pingMs = delays.getValue(best.guid))
     }
 
     // ------------------------------------------------------------------
@@ -650,6 +790,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 val totals = withContext(Dispatchers.IO) { wireGuardEngine.statistics() }
                 // Uplink is what the device sends (tx), downlink what it receives (rx).
                 onTrafficSample(totals.tx, totals.rx)
+                if (_uiState.value.isConnected &&
+                    wireGuardResponse.onSample(totals.rx, totals.tx, SystemClock.elapsedRealtime())
+                ) showBanner(localized(R.string.wg_server_not_responding), isError = true)
             }
             return
         }
@@ -757,8 +900,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             _uiState.value = _uiState.value.copy(refreshing = false)
             loadManual()
             showBanner(
-                if (report.updatedSources > 0) "Import Config subscription updated"
-                else "Refresh failed. Previously imported servers were kept.",
+                if (report.updatedSources > 0) localized(R.string.hardvpn_msg_import_sub_updated)
+                else localized(R.string.hardvpn_msg_refresh_failed),
                 isError = report.updatedSources == 0,
             )
         }
@@ -768,7 +911,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun removeManualSource(sourceId: String) {
         repository.removeSource(ConfigDomain.Manual, sourceId)
         loadManual()
-        showBanner("Import Config subscription removed")
+        showBanner(localized(R.string.hardvpn_msg_import_sub_removed))
     }
 
     private fun refreshActiveServer() {
@@ -782,9 +925,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             activeServerLocation = countryDisplayName(repository.activeServerCountryCode()).orEmpty(),
             activeServerPing = ping,
             activeSourceLabel = when (domain) {
-                ConfigDomain.Home -> "Home VPN"
+                ConfigDomain.Home -> localized(R.string.hardvpn_msg_label_home)
                 ConfigDomain.Explore -> "ExploreVPN"
-                ConfigDomain.Manual -> "Manual import"
+                ConfigDomain.Manual -> localized(R.string.hardvpn_msg_label_manual)
             },
         )
     }
@@ -809,7 +952,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             // Selection never restarts the tunnel by itself. The running connection keeps
             // its configuration until the user presses Connect, which goes through the
             // centralized stop-confirm-start sequence.
-            showBanner("Selected. Press Connect to switch to it.")
+            showBanner(localized(R.string.hardvpn_msg_selected_reconnect))
         }
     }
 
@@ -839,18 +982,18 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 when {
                     report.nothingConfigured ->
                         if (domain == ConfigDomain.Explore) {
-                            "No ExploreVPN source is configured yet"
+                            localized(R.string.hardvpn_msg_no_explore_source)
                         } else {
-                            "No Home subscription is configured yet"
+                            localized(R.string.hardvpn_msg_no_home_source)
                         }
 
                     report.updatedSources == 0 && report.failedSources > 0 ->
-                        "Refresh failed. Previously imported servers were kept."
+                        localized(R.string.hardvpn_msg_refresh_failed)
 
                     report.failedSources > 0 ->
-                        "${report.updatedSources} source(s) updated, ${report.failedSources} failed. Existing servers were kept."
+                        localized(R.string.hardvpn_msg_sources_partly_updated, report.updatedSources, report.failedSources)
 
-                    else -> "${report.updatedSources} source(s) updated"
+                    else -> localized(R.string.hardvpn_msg_sources_updated, report.updatedSources)
                 },
                 isError = report.nothingConfigured || (report.updatedSources == 0 && report.failedSources > 0),
             )
@@ -868,12 +1011,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             showBanner(
                 when {
                     report.updatedSources == 0 && report.failedSources > 0 ->
-                        "Refresh failed. Previously imported servers were kept."
+                        localized(R.string.hardvpn_msg_refresh_failed)
 
                     report.failedSources > 0 ->
-                        "${report.updatedSources} source(s) updated, ${report.failedSources} failed. Existing servers were kept."
+                        localized(R.string.hardvpn_msg_sources_partly_updated, report.updatedSources, report.failedSources)
 
-                    else -> "${report.updatedSources} source(s) updated"
+                    else -> localized(R.string.hardvpn_msg_sources_updated, report.updatedSources)
                 },
                 isError = report.updatedSources == 0 && report.failedSources > 0,
             )
@@ -896,9 +1039,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                         .firstOrNull { it.id == result.sourceId }?.serverCount ?: 0
                     showBanner(
                         if (count > 0) {
-                            "Source added with $count configuration(s)"
+                            localized(R.string.hardvpn_msg_source_added, count)
                         } else {
-                            "Source saved, but it returned no usable configuration"
+                            localized(R.string.hardvpn_msg_source_empty)
                         },
                         isError = count == 0,
                     )
@@ -915,7 +1058,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun removeSource(domain: ConfigDomain, sourceId: String) {
         repository.removeSource(domain, sourceId)
         refreshAll()
-        showBanner("Source removed")
+        showBanner(localized(R.string.hardvpn_msg_source_removed))
     }
 
     // ------------------------------------------------------------------
@@ -927,7 +1070,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val snapshot = repository.load(domain)
             if (snapshot.servers.isEmpty()) {
-                showBanner("Nothing to test yet", isError = true)
+                showBanner(localized(R.string.hardvpn_msg_ping_nothing), isError = true)
                 return@launch
             }
             _uiState.value = _uiState.value.copy(pingRunning = true)
@@ -935,14 +1078,14 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 val guids = repository.guidsOf(source.id).take(MAX_PING_SERVERS)
                 engine.startPingBatch(source.id, guids)
             }
-            showBanner("Testing latency on real servers")
+            showBanner(localized(R.string.hardvpn_msg_ping_running))
         }
     }
 
     fun pingManualServers() {
         val guids = _uiState.value.manualServers.map { it.guid }
         if (guids.isEmpty()) {
-            showBanner("No manual configuration to test", isError = true)
+            showBanner(localized(R.string.hardvpn_msg_ping_no_manual), isError = true)
             return
         }
         _uiState.value = _uiState.value.copy(pingRunning = true)
@@ -973,7 +1116,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         val removed = repository.removeManualProfile(guid)
         loadManual()
         showBanner(
-            if (removed) "Configuration deleted" else "This configuration cannot be deleted here",
+            if (removed) localized(R.string.hardvpn_msg_config_deleted) else localized(R.string.hardvpn_msg_config_not_deletable),
             isError = !removed,
         )
     }
@@ -982,7 +1125,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         val renamed = repository.renameManualProfile(guid, newName)
         loadManual()
         showBanner(
-            if (renamed) "Configuration renamed" else "Name cannot be empty",
+            if (renamed) localized(R.string.hardvpn_msg_config_renamed) else localized(R.string.hardvpn_msg_name_empty),
             isError = !renamed,
         )
     }
@@ -1040,7 +1183,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.value = _uiState.value.copy(
                     wireGuard = _uiState.value.wireGuard.copy(importing = false)
                 )
-                showBanner("The AmneziaWG engine rejected this configuration", isError = true)
+                showBanner(localized(R.string.hardvpn_msg_wg_rejected), isError = true)
                 return@launch
             }
             val saved = withContext(Dispatchers.IO) {
@@ -1051,7 +1194,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             )
             refreshWireGuard()
             showBanner(
-                saved.error ?: "WireGuard profile imported",
+                saved.error ?: localized(R.string.hardvpn_msg_wg_imported),
                 isError = saved.profile == null,
             )
         }
@@ -1059,12 +1202,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteWireGuardProfile(profileId: String) {
         if (_uiState.value.wireGuard.activeProfileId == profileId && _uiState.value.isConnected) {
-            showBanner("Disconnect the active WireGuard profile first", isError = true)
+            showBanner(localized(R.string.hardvpn_msg_wg_disconnect_first), isError = true)
             return
         }
         repository.removeWireGuardProfile(profileId)
         refreshWireGuard()
-        showBanner("WireGuard profile deleted")
+        showBanner(localized(R.string.hardvpn_msg_wg_deleted))
     }
 
     /**
@@ -1076,12 +1219,22 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         if (connectGuard.get() || _uiState.value.isBusy) return false
         if (_uiState.value.isConnected && _uiState.value.wireGuard.activeProfileId == profileId) return false
         connectGuard.set(true)
+        // Checked before anything is stopped, so a missing profile never costs a connection.
+        if (withContext(Dispatchers.IO) { repository.wireGuardConfigText(profileId) } == null) {
+            connectGuard.set(false)
+            showBanner(localized(R.string.hardvpn_msg_wg_missing), isError = true)
+            return false
+        }
         connectionOperation = HardVpnConnectionCoordinator.nextOperation()
         val operation = connectionOperation
         HardVpnConnectionCoordinator.markPending(ConnectionOwner.WireGuard)
 
-        if (_uiState.value.isConnected && _uiState.value.wireGuard.activeProfileId == null) {
-            stopEngineAndAwait()
+        // Another WireGuard profile must be confirmed stopped first. Left to the backend, the
+        // switch reports DOWN for the old tunnel, which reads as a failure of the new one.
+        if (wireGuardEngine.state() != WireGuardEngine.TunnelState.DOWN ||
+            _uiState.value.wireGuard.activeProfileId != null
+        ) {
+            stopWireGuardAndAwait()
             if (!HardVpnConnectionCoordinator.isCurrent(operation) ||
                 _uiState.value.phase == ConnectionPhase.Error
             ) {
@@ -1089,11 +1242,17 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 return false
             }
         }
-        if (repository.wireGuardConfigText(profileId) == null) {
-            connectGuard.set(false)
-            HardVpnConnectionCoordinator.markIdle()
-            showBanner("WireGuard profile is missing. Import it again.", isError = true)
-            return false
+        if (mayEngineBeRunning()) {
+            stopEngineAndAwait()
+            if (!HardVpnConnectionCoordinator.isCurrent(operation) ||
+                _uiState.value.phase == ConnectionPhase.Error
+            ) {
+                connectGuard.set(false)
+                return false
+            }
+            // The confirmed stop released both; this request still needs them.
+            connectGuard.set(true)
+            HardVpnConnectionCoordinator.markPending(ConnectionOwner.WireGuard)
         }
         pendingWireGuardProfileId = profileId
         return true
@@ -1112,6 +1271,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             statusMessage = null,
             wireGuard = _uiState.value.wireGuard.copy(activeProfileId = profileId),
         )
+        // Stored before the start: if this screen closes meanwhile, the next one can still
+        // attribute the tunnel to its profile instead of tearing it down.
+        repository.setWireGuardActiveProfileId(profileId)
         viewModelScope.launch {
             // Explicit result type: connect() returns WireGuardEngine.TunnelState,
             // so inference never depends on the AmneziaWG AAR's enum types.
@@ -1119,25 +1281,24 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 runCatching {
                     val text = repository.wireGuardConfigText(profileId)
                         ?: throw IllegalStateException("profile missing")
-                    wireGuardEngine.connect(text)
+                    wireGuardEngine.connect(text) {
+                        HardVpnConnectionCoordinator.isCurrent(operation)
+                    }
                 }
             }
             // State UP only means the TUN and Go device were created — an accepted
             // start request, not a connection.
             val established = result.isSuccess && result.getOrNull() == WireGuardEngine.TunnelState.UP
-            if (!HardVpnConnectionCoordinator.isCurrent(operation)) {
-                // Superseded/cancelled while the backend was connecting: tear the
-                // tunnel back down so a late UP never survives invisibly.
-                withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
-                return@launch
-            }
+            // Superseded or cancelled: the engine already reverted this start, and whoever
+            // superseded it owns the state. Disconnecting here could hit a newer tunnel.
+            if (!HardVpnConnectionCoordinator.isCurrent(operation)) return@launch
             connectGuard.set(false)
             if (!established) {
                 HardVpnConnectionCoordinator.markIdle()
                 stopWireGuardSessionSupport()
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Error,
-                    statusMessage = "The WireGuard tunnel could not start",
+                    statusMessage = localized(R.string.hardvpn_msg_wg_start_failed),
                     wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
                 )
                 return@launch
@@ -1158,7 +1319,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 // Without keepalive an idle valid tunnel never initiates: wait
                 // unbounded — Connecting until a real handshake, never torn down.
-                _uiState.value = _uiState.value.copy(statusMessage = "Waiting for first handshake")
+                _uiState.value = _uiState.value.copy(statusMessage = localized(R.string.hardvpn_msg_wg_waiting_handshake))
                 watchFirstHandshake(operation)
             }
         }
@@ -1184,12 +1345,21 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             }
             // The engine was allowed to initiate and never got an answer:
             // clean up instead of leaving an invisible TUN behind.
-            withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+            _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnecting)
+            val stopped = disconnectAndVerify(wireGuardEngine)
+            if (!HardVpnConnectionCoordinator.isCurrent(operation)) return@launch
+            if (!stopped) {
+                _uiState.value = _uiState.value.copy(
+                    phase = ConnectionPhase.Error,
+                    statusMessage = localized(R.string.hardvpn_msg_wg_stop_unconfirmed),
+                )
+                return@launch
+            }
             HardVpnConnectionCoordinator.markIdle()
             stopWireGuardSessionSupport()
             _uiState.value = _uiState.value.copy(
                 phase = ConnectionPhase.Error,
-                statusMessage = "The WireGuard server did not complete a handshake",
+                statusMessage = localized(R.string.hardvpn_msg_wg_no_handshake),
                 wireGuard = _uiState.value.wireGuard.copy(activeProfileId = null),
             )
         }
@@ -1239,6 +1409,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun markWireGuardHandshakeConfirmed() {
+        wireGuardResponse = TunnelResponseMonitor()
         _uiState.value = _uiState.value.copy(
             phase = ConnectionPhase.Connected,
             statusMessage = null,
@@ -1252,7 +1423,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         connectGuard.set(false)
         _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnecting)
         viewModelScope.launch {
-            if (disconnectWireGuardAndVerify()) {
+            if (disconnectAndVerify(wireGuardEngine)) {
                 HardVpnConnectionCoordinator.markIdle()
                 stopWireGuardSessionSupport()
                 _uiState.value = _uiState.value.copy(
@@ -1266,22 +1437,22 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 // keep ownership; never claim Disconnected without confirmation.
                 _uiState.value = _uiState.value.copy(
                     phase = ConnectionPhase.Error,
-                    statusMessage = "The WireGuard tunnel could not be confirmed stopped. Try again.",
+                    statusMessage = localized(R.string.hardvpn_msg_wg_stop_unconfirmed),
                 )
             }
         }
     }
 
     /**
-     * Requests a WireGuard disconnect on IO and polls the backend until it
+     * Requests a disconnect of [tunnel] on IO and polls the backend until it
      * positively reports DOWN. Returns false on UP or UNKNOWN at the deadline:
      * a failed state query is never treated as proof the tunnel stopped.
      */
-    private suspend fun disconnectWireGuardAndVerify(): Boolean {
-        withContext(Dispatchers.IO) { runCatching { wireGuardEngine.disconnect() } }
+    private suspend fun disconnectAndVerify(tunnel: ExclusiveTunnel): Boolean {
+        withContext(Dispatchers.IO) { runCatching { tunnel.disconnect() } }
         var waited = 0L
         while (true) {
-            val state = withContext(Dispatchers.IO) { wireGuardEngine.state() }
+            val state = withContext(Dispatchers.IO) { tunnel.state() }
             if (state == WireGuardEngine.TunnelState.DOWN) return true
             if (waited >= STOP_CONFIRM_TIMEOUT_MS) return false
             delay(STOP_CONFIRM_POLL_MS)
@@ -1292,7 +1463,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     /** Stops a running WireGuard tunnel; only a positively confirmed DOWN lets callers proceed. */
     private suspend fun stopWireGuardAndAwait() {
         _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnecting)
-        if (disconnectWireGuardAndVerify()) {
+        if (disconnectAndVerify(wireGuardEngine)) {
             HardVpnConnectionCoordinator.markIdle()
             stopWireGuardSessionSupport()
             _uiState.value = _uiState.value.copy(
@@ -1303,7 +1474,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         } else {
             _uiState.value = _uiState.value.copy(
                 phase = ConnectionPhase.Error,
-                statusMessage = "The previous connection did not stop. Try again.",
+                statusMessage = localized(R.string.hardvpn_msg_previous_not_stopped),
             )
         }
     }
@@ -1349,12 +1520,17 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         /** Poll interval of the unbounded first-handshake watch (no keepalive). */
         private const val WG_HANDSHAKE_POLL_MS = 1_000L
         private const val AUTO_PING_TIMEOUT_MS = 20_000L
-        private const val AUTO_PING_POLL_MS = 1_500L
-        private const val MAX_AUTO_PING_SOURCES = 3
-        private const val MAX_AUTO_PING_SERVERS = 25
+        private const val AUTO_PING_POLL_MS = 500L
+        private const val MAX_AUTO_PING_SERVERS = 75
         private const val MAX_PING_SOURCES = 20
         private const val MAX_PING_SERVERS = 250
         private const val STOP_CONFIRM_TIMEOUT_MS = 10_000L
         private const val STOP_CONFIRM_POLL_MS = 100L
+
+        /** Interval between repeated stop requests to the Xray daemon. */
+        private const val STOP_REPEAT_MS = 1_000L
+
+        /** Longest engine transition: service start, DNS retries and service teardown. */
+        private const val WG_TRANSITION_TIMEOUT_MS = 20_000L
     }
 }

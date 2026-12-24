@@ -9,8 +9,10 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.base.HelperBaseComponentActivity
 import com.v2ray.ang.ui.hardvpn.data.HardVpnRepository
@@ -92,6 +94,8 @@ class HardVpnActivity : HelperBaseComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyDarkWindow()
+        // Without it Android 13+ hides the notification of a running VPN.
+        if (savedInstanceState == null) checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
     }
 
     override fun onResume() {
@@ -99,6 +103,8 @@ class HardVpnActivity : HelperBaseComponentActivity() {
         applyDarkWindow()
         // Pick up changes made outside HardVPN (editors, subscription updates) without polling.
         viewModel.refreshAll()
+        // The daemon may have died while this screen was hidden; nothing would report that.
+        viewModel.syncConnectionState()
     }
 
     private fun applyDarkWindow() {
@@ -166,7 +172,7 @@ class HardVpnActivity : HelperBaseComponentActivity() {
             viewModel.importText(text)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "HardVPN: failed to read clipboard", e)
-            viewModel.showBanner("Clipboard is empty or unavailable", isError = true)
+            viewModel.showBanner(getString(R.string.hardvpn_msg_clipboard_empty), isError = true)
         }
     }
 
@@ -183,7 +189,7 @@ class HardVpnActivity : HelperBaseComponentActivity() {
     private fun openManualEditor(guid: String) {
         val profile = MmkvManager.decodeServerConfig(guid)
         if (profile == null) {
-            viewModel.showBanner("This configuration is no longer available", isError = true)
+            viewModel.showBanner(getString(R.string.hardvpn_msg_config_gone), isError = true)
             return
         }
         pendingManualEntry = false

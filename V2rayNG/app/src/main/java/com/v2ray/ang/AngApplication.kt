@@ -10,6 +10,7 @@ import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.compose.ThemeManager
+import com.v2ray.ang.ui.hardvpn.data.WireGuardSessionRecovery
 
 class AngApplication : Application() {
     companion object {
@@ -47,5 +48,8 @@ class AngApplication : Application() {
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
+
+        // Bring a WireGuard session back if Android restarts its service after a process kill
+        WireGuardSessionRecovery.install(this)
     }
 }

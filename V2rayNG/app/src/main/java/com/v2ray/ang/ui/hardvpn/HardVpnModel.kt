@@ -167,6 +167,12 @@ private val COUNTRY_PREFIX_ALIASES: Map<String, String> = mapOf(
     "slovakia" to "SK", "serbia" to "RS", "moldova" to "MD", "iran" to "IR",
 )
 
+// Sorted once: detection runs for every server each time a list is loaded.
+private val COUNTRY_PREFIX_ALIASES_LONGEST_FIRST =
+    COUNTRY_PREFIX_ALIASES.entries.sortedByDescending { it.key.length }
+private val KNOWN_COUNTRY_NAMES_LONGEST_FIRST =
+    KNOWN_COUNTRY_NAMES.entries.sortedByDescending { it.value.length }
+
 /**
  * Best-effort, privacy-safe location label derived from a friendly remark.
  *
@@ -196,9 +202,7 @@ fun detectCountryCode(remarks: String): String? {
     val lowerHead = head.lowercase(Locale.ROOT)
 
     // Country name / alias at the beginning, longest first ("united kingdom" beats "uk").
-    COUNTRY_PREFIX_ALIASES.entries
-        .sortedByDescending { it.key.length }
-        .forEach { (alias, code) ->
+    COUNTRY_PREFIX_ALIASES_LONGEST_FIRST.forEach { (alias, code) ->
             if (lowerHead == alias ||
                 lowerHead.startsWith("${alias} ") ||
                 lowerHead.startsWith("${alias}-") ||
@@ -211,9 +215,7 @@ fun detectCountryCode(remarks: String): String? {
         }
 
     // Official display names at the beginning (e.g. "Türkiye 01").
-    KNOWN_COUNTRY_NAMES.entries
-        .sortedByDescending { it.value.length }
-        .forEach { (code, name) ->
+    KNOWN_COUNTRY_NAMES_LONGEST_FIRST.forEach { (code, name) ->
             val lowerName = name.lowercase(Locale.ROOT)
             if (lowerHead == lowerName || lowerHead.startsWith("${lowerName} ") ||
                 lowerHead.startsWith("${lowerName}-") || lowerHead.startsWith("${lowerName}_")
