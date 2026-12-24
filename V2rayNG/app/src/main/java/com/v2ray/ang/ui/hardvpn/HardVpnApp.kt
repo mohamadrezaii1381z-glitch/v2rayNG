@@ -27,6 +27,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.ui.hardvpn.data.DonatedServers
+import com.v2ray.ang.util.Utils
 
 /**
  * HardVPN navigation scaffold.
@@ -46,8 +48,20 @@ fun HardVpnApp(
     onDisconnect: () -> Unit,
     onOpenVpnConnectRequest: () -> Unit,
     onAboutRequest: () -> Unit,
+    onTermsAccepted: () -> Unit,
+    onExit: () -> Unit,
 ) = HardVpnTheme {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    if (!state.termsAccepted) {
+        WelcomeScreen(
+            onAccept = {
+                viewModel.acceptTerms()
+                onTermsAccepted()
+            },
+            onExit = onExit,
+        )
+        return@HardVpnTheme
+    }
 
     // Lifecycle-gated traffic sampling: the daemon is only queried while the UI is resumed.
     val context = LocalContext.current
@@ -124,6 +138,7 @@ fun HardVpnApp(
                 onRefreshAll = { viewModel.refreshDomain(ConfigDomain.Explore) },
                 onRefreshSource = { viewModel.refreshSource(ConfigDomain.Explore, it) },
                 onRemoveSource = { viewModel.removeSource(ConfigDomain.Explore, it) },
+                onDonate = DonatedServers.formUrl?.let { url -> { Utils.openUri(context, url) } },
             )
 
             "premium" -> PremiumScreen(onBack = { overlay = null })

@@ -55,8 +55,13 @@ class HardVpnActivity : HelperBaseComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyDarkWindow()
-        // Without it Android 13+ hides the notification of a running VPN.
-        if (savedInstanceState == null) checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        // On the first launch it is asked after the terms, not on top of them.
+        if (savedInstanceState == null && viewModel.uiState.value.termsAccepted) requestNotificationPermission()
+    }
+
+    /** Without it Android 13+ hides the notification of a running VPN. */
+    private fun requestNotificationPermission() {
+        checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
     }
 
     override fun onResume() {
@@ -89,6 +94,8 @@ class HardVpnActivity : HelperBaseComponentActivity() {
             onDisconnect = { viewModel.disconnect() },
             onOpenVpnConnectRequest = { requestOpenVpnConnect() },
             onAboutRequest = { startActivity(Intent(this, AboutActivity::class.java)) },
+            onTermsAccepted = { requestNotificationPermission() },
+            onExit = { finish() },
         )
     }
 

@@ -54,6 +54,11 @@ class HardVpnRepository(private val app: AngApplication) {
         private const val SELECTED_MANUAL = "hardvpn_selected_manual"
         private const val AUTO_SELECT_HOME = "hardvpn_auto_select_home"
         private const val ACTIVE_DOMAIN = "hardvpn_active_domain"
+        private const val TERMS_ACCEPTED_VERSION = "hardvpn_terms_accepted_version"
+
+        /** Raise it when the terms or the VPN data notice change in substance: users are asked again. */
+        private const val TERMS_VERSION = 1L
+
         private const val WG_PROFILES = "hardvpn_wg_profiles"
         private const val AUTO_PING_MEASURED_AT = "hardvpn_auto_ping_measured_at"
         private const val WG_ACTIVE_PROFILE = "hardvpn_wg_active_profile"
@@ -129,10 +134,12 @@ class HardVpnRepository(private val app: AngApplication) {
             val item = MmkvManager.decodeSubscription(id) ?: return@mapNotNull null
             SourceUi(
                 id = id,
-                name = sanitizeName(item.remarks).ifBlank { "Source" },
+                name = if (id == DonatedServers.EXPLORE_SOURCE_ID) localized(R.string.hv_donated_source)
+                else sanitizeName(item.remarks).ifBlank { "Source" },
                 serverCount = MmkvManager.decodeServerList(id).size,
                 lastUpdatedAt = item.lastUpdated,
                 failedLastRefresh = MmkvManager.decodeSettingsBool(sourceFailureKey(id), false),
+                builtIn = id == DonatedServers.EXPLORE_SOURCE_ID,
             )
         }
 
@@ -221,6 +228,14 @@ class HardVpnRepository(private val app: AngApplication) {
         return ConfigDomain.entries.firstOrNull { it.name == stored } ?: ConfigDomain.Home
     }
 
+    /** The user accepted the current first-launch terms and VPN data notice. */
+    fun termsAccepted(): Boolean =
+        MmkvManager.decodeSettingsLong(TERMS_ACCEPTED_VERSION, 0L) >= TERMS_VERSION
+
+    fun acceptTerms() {
+        MmkvManager.encodeSettings(TERMS_ACCEPTED_VERSION, TERMS_VERSION)
+    }
+
     fun isAutoSelect(domain: ConfigDomain): Boolean =
         domain == ConfigDomain.Home &&
                 MmkvManager.decodeSettingsBool(AUTO_SELECT_HOME, false)
@@ -289,6 +304,33 @@ class HardVpnRepository(private val app: AngApplication) {
             runCatching { SubscriptionUpdater.syncOne(app, sourceId) }
         }
         AddSourceResult.Added(sourceId)
+    }
+
+    /**
+     * Adds, updates or removes the built-in source of donated servers so that it matches
+     * [DonatedServers], and downloads its first list. Returns true when the stored list changed.
+     */
+    suspend fun syncDonatedSource(): Boolean = withContext(Dispatchers.IO) {
+        val id = DonatedServers.EXPLORE_SOURCE_ID
+        val url = DonatedServers.xrayFeedUrl
+        val ids = sourceIds(ConfigDomain.Explore)
+        if (url == null) {
+            if (id !in ids) return@withContext false
+            removeSource(ConfigDomain.Explore, id)
+            return@withContext true
+        }
+        val stored = MmkvManager.decodeSubscription(id)
+        if (stored?.url != url || id !in ids) {
+            MmkvManager.encodeSubscription(
+                id,
+                SubscriptionItem(remarks = "Donated servers", url = url, autoUpdate = true),
+            )
+            storeSourceIds(ConfigDomain.Explore, listOf(id) + ids)
+            // Daily, so that a withdrawn server also leaves devices that never refresh by hand.
+            SubscriptionUpdater.syncOne(app, id)
+        }
+        if (MmkvManager.decodeServerList(id).isNotEmpty()) return@withContext false
+        refreshSource(id).updatedSources > 0
     }
 
     fun renameSource(domain: ConfigDomain, sourceId: String, newName: String) {
