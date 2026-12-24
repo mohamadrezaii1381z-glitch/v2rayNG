@@ -13,6 +13,7 @@ import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.ui.hardvpn.ConfigDomain
 import com.v2ray.ang.ui.hardvpn.WgProfileUi
 import com.v2ray.ang.ui.hardvpn.DomainSnapshot
+import com.v2ray.ang.ui.hardvpn.RecentEntry
 import com.v2ray.ang.ui.hardvpn.RefreshReport
 import com.v2ray.ang.ui.hardvpn.SafeServer
 import com.v2ray.ang.ui.hardvpn.SourceUi
@@ -57,6 +58,7 @@ class HardVpnRepository(private val app: AngApplication) {
         private const val WG_PROFILES = "hardvpn_wg_profiles"
         private const val AUTO_PING_MEASURED_AT = "hardvpn_auto_ping_measured_at"
         private const val WG_ACTIVE_PROFILE = "hardvpn_wg_active_profile"
+        private const val RECENT_SERVERS = "hardvpn_recent_servers"
 
         /** URLs, host names, IPv4 addresses (each with an optional port) and UUIDs, in this order. */
         private val TECHNICAL_TOKENS = listOf(
@@ -456,6 +458,16 @@ class HardVpnRepository(private val app: AngApplication) {
 
     fun setWireGuardActiveProfileId(profileId: String?) {
         MmkvManager.encodeSettings(WG_ACTIVE_PROFILE, profileId.orEmpty())
+    }
+
+    /** Servers that really connected, newest first. */
+    fun recentServers(): List<RecentEntry> {
+        val json = MmkvManager.decodeSettingsString(RECENT_SERVERS) ?: return emptyList()
+        return JsonUtil.fromJsonSafe(json, Array<RecentEntry>::class.java)?.toList().orEmpty()
+    }
+
+    fun storeRecentServers(entries: List<RecentEntry>) {
+        MmkvManager.encodeSettings(RECENT_SERVERS, JsonUtil.toJson(entries.toTypedArray()))
     }
 
     // ------------------------------------------------------------------

@@ -1,9 +1,11 @@
 package com.v2ray.ang.ui.hardvpn
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,10 +27,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -69,6 +73,7 @@ fun HomeScreen(
     onToggleConnection: () -> Unit,
     onPremiumClick: () -> Unit,
     onServerCardClick: () -> Unit,
+    onRecentClick: (HomeServer) -> Unit,
     onSponsorsClick: () -> Unit,
     onSampleTraffic: () -> Unit,
     onDestination: (HardVpnDestination) -> Unit,
@@ -96,9 +101,9 @@ fun HomeScreen(
             val pageHeight = maxHeight
             val narrow = pageWidth < 360.dp
             // On phones the status follows the header; only taller pages push it down.
-            val topGap = ((pageHeight - 780.dp) / 2).coerceAtLeast(if (pageHeight < 620.dp) 4.dp else 14.dp)
-            // Header, status, cards and gaps need about 450dp; the control takes what is left.
-            val stageSize = minOf(pageHeight - 450.dp, pageWidth - 64.dp).coerceIn(148.dp, 216.dp)
+            val topGap = ((pageHeight - 780.dp) / 2).coerceAtLeast(if (pageHeight < 700.dp) 4.dp else 8.dp)
+            // Header, status, cards and gaps need about 515dp; the control takes what is left.
+            val stageSize = minOf(pageHeight - 515.dp, pageWidth - 64.dp).coerceIn(148.dp, 216.dp)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -123,7 +128,7 @@ fun HomeScreen(
                         palette = HomeConnectPalette,
                         modifier = Modifier.padding(horizontal = 24.dp),
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                     ConnectOnHorizon(
                         phase = state.phase,
                         stageSize = stageSize,
@@ -138,10 +143,9 @@ fun HomeScreen(
                         .widthIn(max = 480.dp)
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    SelectedServerCard(state = state, narrow = narrow, onClick = onServerCardClick)
-                    TrafficCard(state = state)
+                    ServerCard(state = state, pageWidth = pageWidth, onClick = onServerCardClick)
+                    RecentServers(state = state, onSelect = onRecentClick)
                     SponsorsLink(
                         onOpen = onSponsorsClick,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -174,7 +178,7 @@ private fun ConnectOnHorizon(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(stageSize + 76.dp),
+            .height(stageSize + 58.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
         Image(
@@ -286,128 +290,228 @@ private fun HomeHeader(
     }
 }
 
-/** The server the next connection uses. Name, country and measured ping only. */
+/**
+ * The server in use or used next, with the live speed below it while connected. The whole card
+ * is one action that opens the server list; the pill only makes that visible.
+ */
 @Composable
-private fun SelectedServerCard(state: HardVpnUiState, narrow: Boolean, onClick: () -> Unit) {
-    val hasServer = state.activeServerName.isNotBlank()
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = CardShape,
-        color = CardColor,
-        border = CardBorder,
-    ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CountryFlagChip(countryCode = state.activeServerCountryCode, size = 44.dp)
-            Column(
+private fun ServerCard(state: HardVpnUiState, pageWidth: Dp, onClick: () -> Unit) {
+    val server = currentHomeServer(state)
+    val country = countryName(server?.countryCode)
+    val subtitle = when (server?.kind) {
+        null -> null
+        RecentKind.WireGuard, RecentKind.OpenVpn, RecentKind.Explore -> stringResource(server.kind.label)
+        RecentKind.Home -> when {
+            // The smallest phones only have room for the ping.
+            pageWidth < 340.dp && server.pingMs != null -> null
+            state.autoSelect -> stringResource(if (pageWidth < 380.dp) R.string.hv_server_fastest_short else R.string.hv_server_fastest)
+            country != null -> server.name
+            else -> null
+        }
+    }
+    HardVpnCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 13.dp),
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .heightIn(min = 72.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                ServerSymbol(server, size = 46.dp)
+                Column(modifier = Modifier.weight(1f).padding(horizontal = 13.dp)) {
+                    Text(
+                        text = country ?: server?.name?.ifBlank { null }
+                            ?: stringResource(if (state.autoSelect) R.string.hv_server_fastest else R.string.hv_server_none),
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (subtitle != null) {
+                            Text(
+                                text = subtitle,
+                                modifier = Modifier.weight(1f, fill = false),
+                                color = Muted,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (server?.pingMs != null) PingBadge(pingMs = server.pingMs, gap = 6.dp, fontSize = 12.sp)
+                    }
+                }
                 Text(
-                    text = state.activeServerName.ifBlank { stringResource(R.string.hv_server_none) },
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    lineHeight = 23.sp,
+                    text = stringResource(if (server == null) R.string.hv_picker_title else R.string.hv_server_change),
+                    modifier = Modifier
+                        .background(Color(0xFF14306F), RoundedCornerShape(13.dp))
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    color = Color(0xFFCFE3FF),
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        if (state.autoSelect && state.activeDomain == ConfigDomain.Home) {
-                            if (narrow) R.string.hv_auto_title else R.string.hv_server_auto
-                        } else {
-                            R.string.hv_server_choose
-                        }
-                    ),
-                    color = Muted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (hasServer) PingBadge(pingMs = state.activeServerPing)
-            DrawIcon(
-                AppIcon.Chevron,
-                Muted,
-                Modifier
-                    .padding(start = 8.dp)
-                    .size(18.dp),
-            )
+            // Only the Xray engine counts traffic; the other tunnels have no figures to show.
+            if (state.isConnected && !state.tracksInProcessTunnel) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+                Row(modifier = Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LiveSpeed(AppIcon.Download, R.string.hv_download, DownloadAccent, state.downloadSpeed, Modifier.weight(1f))
+                    Box(Modifier.size(width = 1.dp, height = 26.dp).background(Hairline))
+                    LiveSpeed(AppIcon.Upload, R.string.hv_upload, UploadAccent, state.uploadSpeed, Modifier.weight(1f))
+                }
+            }
         }
     }
 }
 
-/** Live speed from the engine's own counters; a dash while there is no tunnel. */
+/** Live speed from the engine's own counters. */
 @Composable
-private fun TrafficCard(state: HardVpnUiState) {
-    HardVpnCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TrafficValue(
-                label = stringResource(R.string.hv_download),
-                icon = AppIcon.Download,
-                accent = DownloadAccent,
-                value = if (state.isConnected) formatSpeed(state.downloadSpeed) else "—",
-                modifier = Modifier.weight(1f),
-            )
-            Box(Modifier.size(width = 1.dp, height = 38.dp).background(Hairline))
-            TrafficValue(
-                label = stringResource(R.string.hv_upload),
-                icon = AppIcon.Upload,
-                accent = UploadAccent,
-                value = if (state.isConnected) formatSpeed(state.uploadSpeed) else "—",
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun TrafficValue(
-    label: String,
+private fun LiveSpeed(
     icon: AppIcon,
+    @StringRes label: Int,
     accent: Color,
-    value: String,
-    modifier: Modifier = Modifier,
+    bytesPerSecond: Long,
+    modifier: Modifier,
 ) {
     Row(
-        modifier = modifier
-            .padding(horizontal = 16.dp)
-            .semantics(mergeDescendants = true) {},
+        modifier = modifier.padding(horizontal = 6.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
-        Box(
+        DrawIcon(icon, accent, Modifier.size(17.dp), strokeWidth = 2.2f)
+        Text(
+            text = stringResource(label),
+            modifier = Modifier.weight(1f, fill = false),
+            color = Muted,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        NumberText(formatSpeed(bytesPerSecond), Color.White, 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Up to three servers that connected before, each one tap away. */
+@Composable
+private fun RecentServers(state: HardVpnUiState, onSelect: (HomeServer) -> Unit) {
+    val recents = remember(
+        state.recents, state.home, state.explore, state.wireGuard, state.openVpn,
+        state.selectedHome, state.selectedExplore, state.activeDomain, state.phase,
+    ) { visibleRecents(state) }
+    SectionLabel(
+        text = stringResource(R.string.hv_recents),
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 8.dp),
+    )
+    if (recents.isEmpty()) {
+        Text(
+            text = stringResource(R.string.hv_recents_empty),
             modifier = Modifier
-                .size(34.dp)
-                .background(accent.copy(alpha = 0.12f), RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            DrawIcon(icon, accent, Modifier.size(18.dp))
+                .fillMaxWidth()
+                .background(CardColor, RoundedCornerShape(18.dp))
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            color = Muted,
+            fontSize = 13.sp,
+            lineHeight = 21.sp,
+            textAlign = TextAlign.Center,
+        )
+        return
+    }
+    val countries = recents.map { countryName(it.countryCode) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        recents.forEachIndexed { index, server ->
+            // Two servers of one country are told apart by their own names.
+            val country = countries[index]?.takeIf { name -> countries.count { it == name } == 1 }
+            key(server.kind, server.id) {
+                RecentTile(
+                    server = server,
+                    title = country ?: server.name,
+                    enabled = !state.isBusy,
+                    onClick = { onSelect(server) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
-        Column {
-            Text(
-                text = label,
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            NumberText(text = value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        // Keeps the tiles the same size while there are fewer than three.
+        repeat(MAX_SHOWN_RECENTS - recents.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun RecentTile(
+    server: HomeServer,
+    title: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val action = stringResource(R.string.hv_action_connect)
+    val shape = remember { RoundedCornerShape(18.dp) }
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(CardColor)
+            .border(1.dp, Hairline, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = action, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 9.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ServerSymbol(server, size = 34.dp)
+        Text(
+            text = title,
+            modifier = Modifier.padding(top = 3.dp),
+            color = Color.White,
+            fontSize = 14.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(Modifier.heightIn(min = 23.dp), contentAlignment = Alignment.Center) {
+            when (server.kind) {
+                RecentKind.Home, RecentKind.Explore -> PingBadge(server.pingMs, gap = 5.dp, fontSize = 11.sp)
+                RecentKind.WireGuard, RecentKind.OpenVpn -> Text(
+                    text = stringResource(server.kind.label),
+                    color = if (server.kind == RecentKind.WireGuard) Color(0xFFD7A6FF) else LightBlue,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
+
+/** Flag of the server, or the WireGuard shield, whose profiles have no known country. */
+@Composable
+private fun ServerSymbol(server: HomeServer?, size: Dp) {
+    if (server?.kind != RecentKind.WireGuard) {
+        CountryFlagChip(countryCode = server?.countryCode, size = size)
+        return
+    }
+    Box(
+        modifier = Modifier.size(size).background(Color(0xFF2C1657), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        DrawIcon(AppIcon.Shield, Color(0xFFD7A6FF), Modifier.size(size * 0.52f))
+    }
+}
+
+private val RecentKind.label: Int
+    @StringRes get() = when (this) {
+        RecentKind.Home -> R.string.hv_nav_home
+        RecentKind.Explore -> R.string.hv_nav_explore
+        RecentKind.WireGuard -> R.string.hv_nav_wireguard
+        RecentKind.OpenVpn -> R.string.hv_nav_openvpn
+    }
 
 @Composable
 private fun SponsorsLink(onOpen: () -> Unit, modifier: Modifier = Modifier) {

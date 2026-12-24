@@ -86,12 +86,24 @@ class HardVpnActivity : HelperBaseComponentActivity() {
             onWireGuardConnectRequest = { profileId -> requestWireGuardConnect(profileId) },
             onDisconnect = { viewModel.disconnect() },
             onOpenVpnConnectRequest = { requestOpenVpnConnect() },
+            onRecentConnectRequest = { server -> requestRecentConnect(server) },
         )
     }
 
-    private fun requestConnect(domain: ConfigDomain) {
+    /** One tap on a recent server: the same gate, consent and confirmed stop as any connect. */
+    private fun requestRecentConnect(server: HomeServer) {
+        if (!viewModel.selectRecent(server)) return
+        when (server.kind) {
+            RecentKind.Home -> requestConnect(ConfigDomain.Home, replaceCurrent = true)
+            RecentKind.Explore -> requestConnect(ConfigDomain.Explore, replaceCurrent = true)
+            RecentKind.WireGuard -> requestWireGuardConnect(server.id)
+            RecentKind.OpenVpn -> requestOpenVpnConnect()
+        }
+    }
+
+    private fun requestConnect(domain: ConfigDomain, replaceCurrent: Boolean = false) {
         lifecycleScope.launch {
-            if (!viewModel.prepareConnection(domain)) return@launch
+            if (!viewModel.prepareConnection(domain, replaceCurrent)) return@launch
             if (!viewModel.isVpnMode()) {
                 viewModel.startEngine()
                 return@launch
