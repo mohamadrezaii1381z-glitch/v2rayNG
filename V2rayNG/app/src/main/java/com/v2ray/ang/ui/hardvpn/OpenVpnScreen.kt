@@ -207,15 +207,13 @@ private fun ListBanner(text: String, icon: AppIcon, accent: Color, textColor: Co
 private fun updateMoment(timestamp: Long, locale: Locale): String {
     val context = LocalContext.current
     return remember(timestamp, locale) {
-        // ICU has no Bakhtiari data, so its dates use Persian.
-        val textLocale = if (locale.language == "bqi") Locale.forLanguageTag("fa") else locale
         val clock = if (AndroidDateFormat.is24HourFormat(context)) {
-            SimpleDateFormat("HH:mm", textLocale)
+            SimpleDateFormat("HH:mm", locale)
         } else {
-            DateFormat.getInstanceForSkeleton("hmma", textLocale)
+            DateFormat.getInstanceForSkeleton("hmma", locale)
         }
         val time = clock.format(Date(timestamp))
-        val relative = RelativeDateTimeFormatter.getInstance(textLocale)
+        val relative = RelativeDateTimeFormatter.getInstance(locale)
         val day = when {
             DateUtils.isToday(timestamp) -> RelativeDateTimeFormatter.Direction.THIS
             DateUtils.isToday(timestamp + DateUtils.DAY_IN_MILLIS) -> RelativeDateTimeFormatter.Direction.LAST
@@ -224,7 +222,7 @@ private fun updateMoment(timestamp: Long, locale: Locale): String {
         val date = if (day != null) {
             relative.format(day, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
         } else {
-            DateFormat.getInstanceForSkeleton("MMMd", textLocale).format(Date(timestamp))
+            DateFormat.getInstanceForSkeleton("MMMd", locale).format(Date(timestamp))
         }
         relative.combineDateAndTime(date, time)
     }
