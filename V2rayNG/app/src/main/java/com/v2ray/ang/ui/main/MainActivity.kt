@@ -2,7 +2,6 @@ package com.v2ray.ang.ui.main
 
 import android.content.Intent
 import android.net.VpnService
-import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -185,10 +184,6 @@ class MainActivity : HelperBaseComponentActivity() {
         if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
             toast(R.string.title_file_chooser)
             return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
-        ) {
-            checkAndRequestPermission(PermissionType.ACCESS_LOCAL_NETWORK) {}
         }
         LauncherManager.startService(this)
     }

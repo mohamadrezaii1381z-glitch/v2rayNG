@@ -1350,11 +1350,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
 
-    // QR Code: CameraX + ZXing
-    implementation(libs.camerax.core)
-    implementation(libs.camerax.camera2)
-    implementation(libs.camerax.lifecycle)
-    implementation(libs.camerax.compose)
+    // QR Code: ZXing
     implementation(libs.core) // zxing core
 
     // AndroidX Lifecycle and Architecture Components
