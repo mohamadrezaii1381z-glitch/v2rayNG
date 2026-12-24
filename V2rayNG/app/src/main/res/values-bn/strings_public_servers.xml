@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_public_server">পাবলিক সার্ভার</string>
+    <string name="hv_donated_source">দান করা সার্ভার</string>
+    <string name="hv_donate_server">সার্ভার দান করুন</string>
+</resources>

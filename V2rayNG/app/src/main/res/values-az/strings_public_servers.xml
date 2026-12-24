@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_public_server">İctimai server</string>
+    <string name="hv_donated_source">Bağışlanmış serverlər</string>
+    <string name="hv_donate_server">Server bağışla</string>
+</resources>

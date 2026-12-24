@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_welcome_step">Step %1$d of %2$d</string>
+    <string name="hv_welcome_continue">Continue</string>
+    <string name="hv_welcome_start">Accept and start</string>
+    <string name="hv_welcome_exit">Exit</string>
+    <string name="hv_terms_title">Terms of use</string>
+    <string name="hv_terms_service_title">The service</string>
+    <string name="hv_terms_service_body">HardVPN connects your phone to a VPN server that you choose. Free servers can be slow, stop working or be removed at any time, and no speed or availability is promised.</string>
+    <string name="hv_terms_use_title">Acceptable use</string>
+    <string name="hv_terms_use_body">Do not use the servers for attacks, spam, malware, fraud, child abuse material or to violate the rights of others. You are responsible for what you do through the connection and for the laws that apply to you.</string>
+    <string name="hv_terms_ads_title">Ads</string>
+    <string name="hv_terms_ads_body">HardVPN is free and may show ads. Where the law requires consent for ads, you are asked separately.</string>
+    <string name="hv_terms_liability_title">No guarantee</string>
+    <string name="hv_terms_liability_body">No VPN makes you fully anonymous or safe. As far as the law allows, the service is provided as it is, without a guarantee, and HardVPN is not liable for damage caused by using it or by servers that others run.</string>
+    <string name="hv_terms_license_title">Open source</string>
+    <string name="hv_terms_license_body">HardVPN is a modified version of v2rayNG and is licensed under GPLv3. These terms are about the service and its servers and do not limit your rights under that licence.</string>
+    <string name="hv_terms_changes_title">Changes</string>
+    <string name="hv_terms_changes_body">If these terms change in an important way, the app shows them again and asks for your consent.</string>
+    <string name="hv_terms_accept">I have read the terms of use and accept them.</string>
+    <string name="hv_vpn_data_title">VPN and your data</string>
+    <string name="hv_vpn_data_use_title">What the VPN permission is for</string>
+    <string name="hv_vpn_data_use_body">HardVPN uses Android’s VPN service to send your phone’s internet traffic to the server you choose. The app uses this traffic only for the connection and not for advertising.</string>
+    <string name="hv_vpn_data_seen_title">What the owner of a server can see</string>
+    <string name="hv_vpn_data_seen_body">Your IP address, the names of the sites and services you open, the time and amount of traffic, and anything that is not encrypted.</string>
+    <string name="hv_vpn_data_public_title">Warning: Explore and OpenVPN</string>
+    <string name="hv_vpn_data_public_body">Servers in these two sections belong to volunteers and other public sources, not to HardVPN. We do not control what their owners record or whom they give it to. If that could put you at risk, do not connect to them.</string>
+    <string name="hv_vpn_data_accept">I understand and agree that my traffic is sent through the server I choose.</string>
+</resources>

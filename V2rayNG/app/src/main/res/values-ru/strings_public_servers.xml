@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_public_server">Публичный сервер</string>
+    <string name="hv_donated_source">Пожертвованные серверы</string>
+    <string name="hv_donate_server">Пожертвовать сервер</string>
+</resources>

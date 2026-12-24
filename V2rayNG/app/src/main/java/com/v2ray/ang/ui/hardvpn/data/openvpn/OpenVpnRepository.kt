@@ -32,11 +32,16 @@ sealed interface OpenVpnRefreshDecision {
     data object KeepPrevious : OpenVpnRefreshDecision
 }
 
-/** A failed, empty or unusable download never discards the last working list. */
+/**
+ * A failed, empty or unusable download never discards the last working list. The one exception is
+ * a list that says it is complete ([OpenVpnFeed.complete]) and has no servers: its last donor
+ * withdrew, so their server must leave the device.
+ */
 fun decideOpenVpnRefresh(body: String?): OpenVpnRefreshDecision {
-    val servers = body?.let { OpenVpnFeedParser.parse(it).servers }.orEmpty()
-    return if (servers.isEmpty()) OpenVpnRefreshDecision.KeepPrevious
-    else OpenVpnRefreshDecision.Replace(servers)
+    val feed = body?.let { OpenVpnFeedParser.parse(it) } ?: return OpenVpnRefreshDecision.KeepPrevious
+    val withdrawn = feed.complete && feed.rejected == 0
+    return if (feed.servers.isEmpty() && !withdrawn) OpenVpnRefreshDecision.KeepPrevious
+    else OpenVpnRefreshDecision.Replace(feed.servers)
 }
 
 /**

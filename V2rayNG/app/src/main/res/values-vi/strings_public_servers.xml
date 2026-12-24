@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_public_server">Máy chủ công cộng</string>
+    <string name="hv_donated_source">Máy chủ được tặng</string>
+    <string name="hv_donate_server">Tặng máy chủ</string>
+</resources>

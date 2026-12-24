@@ -259,6 +259,7 @@ fun SourceManagerScreen(
     onRefreshAll: () -> Unit,
     onRefreshSource: (String) -> Unit,
     onRemoveSource: (String) -> Unit,
+    onDonate: (() -> Unit)? = null,
 ) {
     var removeTarget by remember { mutableStateOf<SourceUi?>(null) }
 
@@ -319,7 +320,7 @@ fun SourceManagerScreen(
                             source = source,
                             refreshing = refreshing,
                             onRefresh = { onRefreshSource(source.id) },
-                            onRemove = { removeTarget = source },
+                            onRemove = if (source.builtIn) null else ({ removeTarget = source }),
                         )
                     }
                 }
@@ -330,6 +331,14 @@ fun SourceManagerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !refreshing,
             )
+            if (onDonate != null) {
+                PrimaryButton(
+                    text = stringResource(R.string.hv_donate_server),
+                    onClick = onDonate,
+                    modifier = Modifier.fillMaxWidth(),
+                    outlined = true,
+                )
+            }
         }
     }
 }
@@ -339,7 +348,7 @@ private fun SourceRow(
     source: SourceUi,
     refreshing: Boolean,
     onRefresh: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
 ) {
     HardVpnCard(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -378,12 +387,14 @@ private fun SourceRow(
                 enabled = !refreshing,
                 onClick = onRefresh,
             )
-            HeaderIconButton(
-                icon = AppIcon.Trash,
-                label = stringResource(R.string.hv_source_remove, source.name),
-                onClick = onRemove,
-                tint = Danger,
-            )
+            if (onRemove != null) {
+                HeaderIconButton(
+                    icon = AppIcon.Trash,
+                    label = stringResource(R.string.hv_source_remove, source.name),
+                    onClick = onRemove,
+                    tint = Danger,
+                )
+            }
         }
     }
 }

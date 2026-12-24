@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_public_server">公用伺服器</string>
+    <string name="hv_donated_source">捐贈的伺服器</string>
+    <string name="hv_donate_server">捐贈伺服器</string>
+</resources>

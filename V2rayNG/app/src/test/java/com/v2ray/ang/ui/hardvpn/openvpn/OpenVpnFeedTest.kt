@@ -111,4 +111,17 @@ class OpenVpnFeedTest {
         }
         assertTrue(decideOpenVpnRefresh(ovpn()) is OpenVpnRefreshDecision.Replace)
     }
+
+    @Test
+    fun aCompleteListReplacesThePreviousOneEvenWhenEveryDonorWithdrew() {
+        val header = "#Score,CountryLong,CountryShort,OpenVPN_ConfigData_Base64"
+        val config = Base64.getEncoder().encodeToString(ovpn().toByteArray())
+        assertEquals(OpenVpnRefreshDecision.Replace(emptyList()), decideOpenVpnRefresh("$header\n*end\n"))
+        assertEquals(OpenVpnRefreshDecision.KeepPrevious, decideOpenVpnRefresh("$header\n"))
+        assertEquals(OpenVpnRefreshDecision.KeepPrevious, decideOpenVpnRefresh("$header\n1,Japan,JP,broken\n*end"))
+
+        val server = OpenVpnFeedParser.parse("$header\n7,Japan 7,JP,$config\n*end\n").servers.single()
+        assertEquals("Japan 7", server.name)
+        assertEquals("JP", server.countryCode)
+    }
 }

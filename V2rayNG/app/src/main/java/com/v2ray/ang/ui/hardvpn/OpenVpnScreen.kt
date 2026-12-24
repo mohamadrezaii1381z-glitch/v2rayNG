@@ -179,6 +179,7 @@ fun OpenVpnScreen(
                     countryCode = server.row.countryCode,
                     selected = server.row.id == selectedId,
                     onClick = { onSelect(server.row.id) },
+                    caption = stringResource(R.string.hv_public_server),
                 )
             }
         }

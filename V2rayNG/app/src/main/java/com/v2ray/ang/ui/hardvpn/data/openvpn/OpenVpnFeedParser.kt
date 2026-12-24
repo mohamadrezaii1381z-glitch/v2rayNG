@@ -15,6 +15,8 @@ data class OpenVpnServer(
 data class OpenVpnFeed(
     val servers: List<OpenVpnServer>,
     val rejected: Int,
+    /** The publisher marked the end of the list, so an empty one is intended and not a fault. */
+    val complete: Boolean = false,
 )
 
 /**
@@ -29,6 +31,8 @@ object OpenVpnFeedParser {
 
     private const val MAX_SERVERS = 300
     private val BASE64 = Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
+    /** Last line of a donated list; see donation-server/store.mjs. */
+    private const val END_MARKER = "*end"
     private const val CONFIG_COLUMN = "OpenVPN_ConfigData_Base64"
 
     fun parse(body: String): OpenVpnFeed {
@@ -93,6 +97,7 @@ object OpenVpnFeedParser {
         return OpenVpnFeed(
             servers = rows.values.sortedByDescending { it.score }.take(MAX_SERVERS).map { it.server },
             rejected = rejected,
+            complete = lines.last() == END_MARKER,
         )
     }
 

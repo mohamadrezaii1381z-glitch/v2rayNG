@@ -65,6 +65,8 @@ data class SourceUi(
     val serverCount: Int,
     val lastUpdatedAt: Long,
     val failedLastRefresh: Boolean,
+    /** Shipped with the app: it can be refreshed but not removed. */
+    val builtIn: Boolean = false,
 )
 
 data class DomainSnapshot(
