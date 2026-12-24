@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -34,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -41,28 +46,40 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 
-private val WgCard = Color(0xFF120D26)
+private val WgCard = Color(0xFF0F0A22)
 private val WgCardSelected = Color(0xFF241345)
 private val WgControl = Color(0xFF1A1035)
 private val WgViolet = Color(0xFF8B35FF)
 private val WgLavender = Color(0xFFD7A6FF)
-private val WgAmbient = Brush.verticalGradient(
-    0f to WgViolet.copy(alpha = 0.10f),
-    0.30f to WgViolet.copy(alpha = 0.16f),
-    0.62f to Color.Transparent,
-)
+private val WgAccent = Color(0xFFB44CFF)
+
+/** Violet light behind the control. It covers the whole page, so the status bar has no edge. */
+private val WgBackdrop = Modifier.drawWithCache {
+    val brush = Brush.radialGradient(
+        listOf(WgViolet.copy(alpha = 0.18f), WgViolet.copy(alpha = 0f)),
+        center = Offset(size.width / 2f, 250.dp.toPx()),
+        radius = 400.dp.toPx(),
+    )
+    onDrawBehind { drawRect(brush) }
+}
 private val WgPalette = ConnectPalette(
     ringStart = WgViolet,
     ringEnd = Color(0xFFE2B5FF),
     headline = Color(0xFFE7CFFF),
     disc = Brush.linearGradient(listOf(Color(0xFF2A1457), Color(0xFF10082A))),
     connectedDisc = Brush.linearGradient(listOf(Color(0xFF123A3F), Color(0xFF10082A))),
+    headlineSize = 20.sp,
+    detailSize = 13.sp,
 )
 
 /** Presentation only. All connection state and actions belong to the existing owner. */
@@ -151,6 +168,7 @@ fun WireGuardScreen(
     )
 
     HardVpnPage(
+        backdrop = WgBackdrop,
         bottomBar = {
             HardVpnBottomNavigation(
                 selected = HardVpnDestination.WireGuard,
@@ -159,7 +177,7 @@ fun WireGuardScreen(
             )
         },
     ) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(WgAmbient)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val stageSize = minOf(maxHeight - 340.dp, maxWidth - 64.dp).coerceIn(148.dp, 216.dp)
             val canImport = !state.wireGuard.importing && !pendingImport
             val displayed = remember(profiles, alphabetical) {
@@ -179,16 +197,12 @@ fun WireGuardScreen(
                                 icon = AppIcon.Paste,
                                 label = stringResource(R.string.wg_ui_paste),
                                 enabled = canImport,
-                                tint = WgLavender,
-                                container = WgControl,
                                 onClick = { showPaste = true },
                             )
                             HeaderIconButton(
                                 icon = AppIcon.Plus,
                                 label = stringResource(R.string.wg_ui_add),
                                 enabled = canImport,
-                                tint = WgLavender,
-                                container = WgControl,
                                 onClick = {
                                     try {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -250,21 +264,19 @@ fun WireGuardScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 18.dp, bottom = 6.dp),
+                            .padding(start = 20.dp, end = 20.dp, bottom = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionLabel(
-                            text = stringResource(R.string.wg_ui_servers),
-                            modifier = Modifier.weight(1f),
+                        Text(
+                            text = stringResource(R.string.hv_profiles),
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            lineHeight = 26.sp,
+                            fontWeight = FontWeight.Bold,
                         )
                         if (profiles.size > 1) {
-                            HeaderIconButton(
-                                icon = AppIcon.Sort,
-                                label = stringResource(R.string.wg_ui_sort),
-                                tint = if (alphabetical) Color.White else WgLavender,
-                                container = if (alphabetical) WgCardSelected else WgControl,
-                                onClick = { alphabetical = !alphabetical },
-                            )
+                            SortChip(checked = alphabetical, onToggle = { alphabetical = it })
                         }
                     }
                 }
@@ -315,6 +327,31 @@ fun WireGuardScreen(
     }
 }
 
+@Composable
+private fun SortChip(checked: Boolean, onToggle: (Boolean) -> Unit) {
+    val label = stringResource(R.string.wg_ui_sort)
+    val color = if (checked) Color.White else WgLavender
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onToggle)
+            .semantics { contentDescription = label }
+            .pill(if (checked) Color(0xFF3A1D6B) else WgControl),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        DrawIcon(AppIcon.Sort, color, Modifier.size(15.dp))
+        Text(
+            text = stringResource(R.string.hv_sort),
+            modifier = Modifier.clearAndSetSemantics {},
+            color = color,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            maxLines = 1,
+        )
+    }
+}
+
 /** Profile row. The main area and the trailing control are separate actions. */
 @Composable
 private fun WgRow(
@@ -332,7 +369,7 @@ private fun WgRow(
             .fillMaxWidth()
             .clip(shape)
             .background(if (highlighted) WgCardSelected else WgCard)
-            .border(1.dp, if (highlighted) WgViolet else Hairline, shape)
+            .border(1.dp, if (highlighted) WgAccent.copy(alpha = 0.6f) else Hairline, shape)
             .padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -352,7 +389,7 @@ private fun WgRow(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .background(WgViolet.copy(alpha = 0.16f), ControlShape),
+                    .background(WgAccent.copy(alpha = 0.13f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 DrawIcon(icon, WgLavender, Modifier.size(19.dp))

@@ -112,20 +112,6 @@ fun formatSpeed(bytesPerSecond: Long): String {
     else String.format(Locale.US, "%.1f %s", value, units[index])
 }
 
-/** Session totals, shown small under the speed cards. */
-fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
-    var index = 0
-    while (value >= 1024 && index < units.lastIndex) {
-        value /= 1024
-        index++
-    }
-    return if (index == 0) "${value.toLong()} ${units[index]}"
-    else String.format(Locale.US, "%.1f %s", value, units[index])
-}
-
 fun formatDuration(totalSeconds: Long): String {
     val safe = totalSeconds.coerceAtLeast(0L)
     return String.format(

@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.hardvpn
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 
 /**
@@ -40,7 +43,7 @@ fun ExploreVpnScreen(
     onDestination: (HardVpnDestination) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var sortByPing by rememberSaveable { mutableStateOf(false) }
+    var sortByPing by rememberSaveable { mutableStateOf(true) }
     val servers = state.explore.servers
     val queryKey = remember(query) { searchKey(query.trim()) }
     val visible = remember(servers, queryKey, sortByPing) {
@@ -137,40 +140,43 @@ fun ExploreVpnScreen(
             placeholder = stringResource(R.string.hv_search_hint),
             modifier = Modifier.padding(horizontal = 20.dp),
         )
-        Row(
+        // The count moves to its own line when long labels leave no room for it.
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 5.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ChoiceChip(
-                text = stringResource(R.string.hv_sort_ping),
-                icon = AppIcon.Gauge,
-                selected = sortByPing,
-                onClick = { sortByPing = true },
-            )
-            ChoiceChip(
-                text = stringResource(R.string.hv_sort_default),
-                icon = null,
-                selected = !sortByPing,
-                onClick = { sortByPing = false },
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip(
+                    text = stringResource(R.string.hv_sort_ping),
+                    icon = AppIcon.Gauge,
+                    selected = sortByPing,
+                    onClick = { sortByPing = true },
+                )
+                ChoiceChip(
+                    text = stringResource(R.string.hv_sort_default),
+                    icon = null,
+                    selected = !sortByPing,
+                    onClick = { sortByPing = false },
+                )
+            }
+            Text(
+                text = stringResource(
+                    if (queryKey.isEmpty()) R.string.hv_server_count else R.string.hv_search_results,
+                    visible.size,
+                ),
+                color = Muted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                maxLines = 1,
             )
         }
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         ) {
-            item(key = "explore-heading") {
-                SectionLabel(
-                    text = if (queryKey.isEmpty()) {
-                        stringResource(R.string.hv_server_count, servers.size)
-                    } else {
-                        stringResource(R.string.hv_search_results, visible.size)
-                    },
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
             if (visible.isEmpty()) {
                 item(key = "explore-empty-search") {
                     EmptyState(
@@ -187,7 +193,7 @@ fun ExploreVpnScreen(
                     selected = server.guid == state.selectedExplore,
                     onClick = { onSelect(server.guid) },
                 ) {
-                    PingBadge(pingMs = server.pingMs)
+                    PingBadge(pingMs = server.pingMs, valueMinWidth = PingColumnWidth)
                 }
             }
         }

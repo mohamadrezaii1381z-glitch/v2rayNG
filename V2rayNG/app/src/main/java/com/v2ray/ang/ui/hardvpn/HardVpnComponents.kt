@@ -81,6 +81,7 @@ import com.v2ray.ang.R
 /** Page frame: brand background, safe insets, keyboard-aware content and pinned bottom bars. */
 @Composable
 fun HardVpnPage(
+    backdrop: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -88,6 +89,7 @@ fun HardVpnPage(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(backdrop)
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Top + WindowInsetsSides.Horizontal
@@ -194,7 +196,9 @@ fun ScreenHeader(
                 )
             }
         }
-        action?.invoke(this)
+        if (action != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), content = action)
+        }
     }
 }
 
@@ -252,9 +256,12 @@ fun SignalBars(pingMs: Long?, modifier: Modifier = Modifier) {
     }
 }
 
+/** Keeps the signal meters of a list in one column whatever the number of digits. */
+val PingColumnWidth = 50.dp
+
 /** Measured latency with its signal meter, read by TalkBack as one value. */
 @Composable
-fun PingBadge(pingMs: Long?, modifier: Modifier = Modifier) {
+fun PingBadge(pingMs: Long?, modifier: Modifier = Modifier, valueMinWidth: Dp = 0.dp) {
     val measured = pingMs?.takeIf { it > 0L }
     val spoken = if (measured == null) {
         stringResource(R.string.hv_ping_unknown)
@@ -264,10 +271,12 @@ fun PingBadge(pingMs: Long?, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier.clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         SignalBars(pingMs = measured, modifier = Modifier.size(width = 18.dp, height = 13.dp))
-        NumberText(text = pingLabel(measured), color = pingColor(measured), fontSize = 13.sp)
+        Box(Modifier.widthIn(min = valueMinWidth), contentAlignment = Alignment.CenterEnd) {
+            NumberText(text = pingLabel(measured), color = pingColor(measured), fontSize = 13.sp)
+        }
     }
 }
 
@@ -342,7 +351,7 @@ fun ServerRow(
             )
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 62.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CountryFlagChip(countryCode = countryCode, size = 38.dp)
@@ -384,7 +393,7 @@ internal fun ConnectBarLayout(
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 11.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CountryFlagChip(countryCode = countryCode, size = 38.dp)
@@ -514,6 +523,14 @@ private fun NavigationItem(
     }
 }
 
+/** 34dp pill artwork centred in a 48dp touch target. */
+internal fun Modifier.pill(color: Color): Modifier = this
+    .heightIn(min = 48.dp)
+    .padding(vertical = 7.dp)
+    .background(color, CircleShape)
+    .heightIn(min = 34.dp)
+    .padding(horizontal = 14.dp)
+
 /** Selectable filter pill used above the lists. */
 @Composable
 fun ChoiceChip(
@@ -525,15 +542,13 @@ fun ChoiceChip(
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(if (selected) Color(0xFF14306F) else ControlColor)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 16.dp),
+            .pill(if (selected) Color(0xFF14306F) else ControlColor),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val color = if (selected) Color.White else Muted
-        if (icon != null) DrawIcon(icon, color, Modifier.size(16.dp))
+        if (icon != null) DrawIcon(icon, color, Modifier.size(15.dp))
         Text(text = text, color = color, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1)
     }
 }
@@ -674,6 +689,7 @@ fun PrimaryButton(
     enabled: Boolean = true,
     outlined: Boolean = false,
     destructive: Boolean = false,
+    sidePadding: Dp = 18.dp,
 ) {
     val shape = remember { RoundedCornerShape(16.dp) }
     val contentColor = when {
@@ -695,7 +711,7 @@ fun PrimaryButton(
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = sidePadding, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -703,7 +719,7 @@ fun PrimaryButton(
             color = contentColor,
             fontSize = 14.sp,
             lineHeight = 21.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

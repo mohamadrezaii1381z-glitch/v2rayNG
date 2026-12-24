@@ -30,6 +30,7 @@
     <string name="hv_upload">আপলোড</string>
     <string name="hv_server_none">কোনো সার্ভার বাছাই করা হয়নি</string>
     <string name="hv_server_choose">একটি সার্ভার বাছাই করুন</string>
+    <string name="hv_server_auto">দ্রুততম সার্ভার বাছাই</string>
     <string name="hv_server_unknown">সার্ভার</string>
     <string name="hv_sponsors">স্পনসর ও সহায়তা</string>
     <string name="hv_picker_title">সার্ভার বাছাই</string>
@@ -66,8 +67,8 @@
     <string name="hv_updated_minutes">%1$d মিনিট আগে আপডেট হয়েছে</string>
     <string name="hv_updated_hours">%1$d ঘণ্টা আগে আপডেট হয়েছে</string>
     <string name="hv_updated_days">%1$d দিন আগে আপডেট হয়েছে</string>
-    <string name="hv_wireguard_subtitle">WARP ও AmneziaWG প্রোফাইল</string>
-    <string name="hv_openvpn_subtitle">ফ্রি সার্ভার, প্রতিদিন আপডেট হয়</string>
+    <string name="hv_wireguard_subtitle">AmneziaWG সহ ফ্রি WARP</string>
+    <string name="hv_openvpn_subtitle">সার্ভারের তালিকা প্রতিদিন আপডেট হয়</string>
     <string name="hv_openvpn_empty_body">শুরু করতে সার্ভার তালিকা ডাউনলোড করুন।</string>
     <string name="hv_openvpn_refresh_failed">আপডেট ব্যর্থ হয়েছে। আগের তালিকা দেখানো হচ্ছে।</string>
     <string name="hv_ping_unknown">লেটেন্সি পরীক্ষা করা হয়নি</string>
@@ -78,4 +79,8 @@
     <string name="hv_coming_soon">শীঘ্রই আসছে</string>
     <string name="hv_sponsors_empty">এখনও কোনো স্পনসর নেই</string>
     <string name="hv_sponsors_body">স্পনসর ও সহায়তার লিংক এখানে দেখা যাবে।</string>
+    <string name="hv_selected">নির্বাচিত</string>
+    <string name="hv_profiles">প্রোফাইল</string>
+    <string name="hv_sort">সাজান</string>
+    <string name="hv_last_update">সর্বশেষ আপডেট: %1$s</string>
 </resources>
