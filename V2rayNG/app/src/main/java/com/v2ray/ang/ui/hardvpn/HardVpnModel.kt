@@ -181,6 +181,10 @@ private val COUNTRY_PREFIX_ALIASES_LONGEST_FIRST =
 private val KNOWN_COUNTRY_NAMES_LONGEST_FIRST =
     KNOWN_COUNTRY_NAMES.entries.sortedByDescending { it.value.length }
 
+// Two-letter codes that are also everyday English words ("My US Proxy", "In use").
+private val COUNTRY_CODES_READ_AS_WORDS =
+    setOf("AM", "AS", "AT", "BE", "DO", "IN", "IS", "IT", "ME", "MY", "NO", "SO", "TO")
+
 /**
  * Best-effort, privacy-safe location label derived from a friendly remark.
  *
@@ -234,6 +238,9 @@ fun detectCountryCode(remarks: String): String? {
     val firstToken = head.takeWhile { it.isLetter() }
     if (firstToken.length == 2) {
         val candidate = firstToken.uppercase(Locale.ROOT)
+        // "MY 01", "my-01" and "MY Fast" are codes; "My fast server" starts with a word.
+        val followedByWord = head.drop(2).let { it.trimStart() != it && it.trimStart().firstOrNull()?.isLetter() == true }
+        if (firstToken != candidate && followedByWord && candidate in COUNTRY_CODES_READ_AS_WORDS) return null
         if (KNOWN_COUNTRY_CODES.contains(candidate)) return normalizeCountryCode(candidate)
     }
     return null
