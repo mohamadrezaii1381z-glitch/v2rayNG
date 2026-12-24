@@ -282,20 +282,9 @@
     ]
   },
   {
-    "id": "libyuv",
-    "group": "library",
-    "name": "libyuv (in CameraX)",
-    "license": "BSD-3-Clause",
-    "copyright": "Copyright © 2011 The LibYuv Project Authors",
-    "url": "https://chromium.googlesource.com/libyuv/libyuv/",
-    "texts": [
-      "libyuv_BSD.txt"
-    ]
-  },
-  {
     "id": "google-java",
     "group": "library",
-    "name": "Accompanist, Dagger, AutoValue, Error Prone and Guava annotations",
+    "name": "Accompanist, Error Prone annotations and Guava ListenableFuture",
     "license": "Apache-2.0",
     "copyright": "Copyright © Google LLC and the respective authors",
     "url": "https://github.com/google",
@@ -304,12 +293,12 @@
     ]
   },
   {
-    "id": "inject",
+    "id": "annotations",
     "group": "library",
-    "name": "Jakarta Inject, javax.inject, JSpecify, JetBrains Annotations",
+    "name": "JSpecify and JetBrains Annotations",
     "license": "Apache-2.0",
     "copyright": "Copyright © the respective authors",
-    "url": "https://github.com/jakartaee/inject",
+    "url": "https://github.com/jspecify/jspecify",
     "texts": [
       "Apache-2.0.txt"
     ]

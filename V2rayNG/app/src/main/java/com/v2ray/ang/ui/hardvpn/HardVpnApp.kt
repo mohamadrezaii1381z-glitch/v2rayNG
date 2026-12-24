@@ -50,6 +50,7 @@ fun HardVpnApp(
     onAboutRequest: () -> Unit,
     onTermsAccepted: () -> Unit,
     onExit: () -> Unit,
+    onRecentConnectRequest: (HomeServer) -> Unit,
 ) = HardVpnTheme {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     if (!state.termsAccepted) {
@@ -81,8 +82,9 @@ fun HardVpnApp(
     BackHandler(enabled = overlay != null) { overlay = null }
 
     fun handleConnectToggle(domain: ConfigDomain) {
-        // Home shows the status of any tunnel, so its button also ends WireGuard and OpenVPN.
-        val owned = if (state.tracksInProcessTunnel) domain == ConfigDomain.Home else state.activeDomain == domain
+        // Home shows the status of any connection, so its button ends whichever one is running.
+        val owned = domain == ConfigDomain.Home ||
+                (!state.tracksInProcessTunnel && state.activeDomain == domain)
         when {
             // Same owner: disconnect. Different owner: the centralized coordinator stops
             // the current connection, confirms termination, then starts the new one.
@@ -152,6 +154,7 @@ fun HardVpnApp(
                     onToggleConnection = { handleConnectToggle(ConfigDomain.Home) },
                     onPremiumClick = { overlay = "premium" },
                     onServerCardClick = { overlay = "homePicker" },
+                    onRecentClick = onRecentConnectRequest,
                     onSponsorsClick = { overlay = "sponsors" },
                     onAboutClick = onAboutRequest,
                     onSampleTraffic = { viewModel.sampleTraffic() },

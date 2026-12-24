@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
+import java.util.Locale
 
 /*
  * Shared HardVPN surfaces. Every screen is built from these, so card geometry, type scale,
@@ -261,7 +263,13 @@ val PingColumnWidth = 50.dp
 
 /** Measured latency with its signal meter, read by TalkBack as one value. */
 @Composable
-fun PingBadge(pingMs: Long?, modifier: Modifier = Modifier, valueMinWidth: Dp = 0.dp) {
+fun PingBadge(
+    pingMs: Long?,
+    modifier: Modifier = Modifier,
+    valueMinWidth: Dp = 0.dp,
+    gap: Dp = 13.dp,
+    fontSize: TextUnit = 13.sp,
+) {
     val measured = pingMs?.takeIf { it > 0L }
     val spoken = if (measured == null) {
         stringResource(R.string.hv_ping_unknown)
@@ -271,11 +279,11 @@ fun PingBadge(pingMs: Long?, modifier: Modifier = Modifier, valueMinWidth: Dp = 
     Row(
         modifier = modifier.clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         SignalBars(pingMs = measured, modifier = Modifier.size(width = 18.dp, height = 13.dp))
         Box(Modifier.widthIn(min = valueMinWidth), contentAlignment = Alignment.CenterEnd) {
-            NumberText(text = pingLabel(measured), color = pingColor(measured), fontSize = 13.sp)
+            NumberText(text = pingLabel(measured), color = pingColor(measured), fontSize = fontSize)
         }
     }
 }
@@ -294,6 +302,15 @@ private object FlagCache {
         val id = context.resources.getIdentifier(name, "drawable", context.packageName)
         if (id == 0) return null
         return ImageBitmap.imageResource(context.resources, id).also { bitmaps.put(name, it) }
+    }
+}
+
+/** Country in the app's language, or null when the location is unknown. */
+@Composable
+fun countryName(countryCode: String?): String? {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(countryCode, locale) {
+        countryCode?.let { Locale.forLanguageTag("und-$it").getDisplayCountry(locale) }?.ifBlank { null }
     }
 }
 
