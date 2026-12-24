@@ -361,7 +361,6 @@
     <string name="title_sort_by_test_results">按测试结果排序</string>
     <string name="title_filter_config">过滤配置</string>
     <string name="filter_config_all">所有</string>
-    <string name="summary_scan_qrcode">点击屏幕打开相机扫描</string>
     <string name="title_del_duplicate_config_count">删除 %d 个重复配置</string>
     <string name="title_del_config_count">删除 %d 个配置</string>
     <string name="title_import_config_count">导入 %d 个配置</string>
@@ -548,10 +547,6 @@
     <string name="acc_share_log">分享日志</string>
     <string name="acc_remove">移除代理链成员</string>
     <string name="acc_add_member">添加代理链成员</string>
-    <string name="acc_start_scanner">启动二维码扫描器</string>
-    <string name="acc_stop_scanner">停止二维码扫描器</string>
-    <string name="acc_turn_torch_on">打开手电筒</string>
-    <string name="acc_turn_torch_off">关闭手电筒</string>
     <string name="acc_select_image">选择要扫描的图片</string>
     <string name="acc_locked">导入预设时保留此规则</string>
     <string name="acc_open_menu">打开导航菜单</string>
@@ -560,9 +555,7 @@
     <string name="acc_save">保存</string>
     <string name="acc_update_subscriptions">更新订阅</string>
     <string name="acc_per_app_proxy_information">分应用代理信息</string>
-    <string name="permission_camera">相机</string>
     <string name="permission_notification">通知</string>
-    <string name="permission_local_network">局域网</string>
     <string name="subscription_update_updating">正在更新订阅：%1$s</string>
     <string name="subscription_update_progress">正在测试%2$s：%1$s</string>
     <string name="tasker_blurb_start">启动 %1$s</string>

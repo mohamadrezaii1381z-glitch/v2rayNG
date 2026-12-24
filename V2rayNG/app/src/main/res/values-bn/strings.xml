@@ -361,7 +361,6 @@
     <string name="title_sort_by_test_results">টেস্ট ফলাফল দ্বারা সাজানো</string>
     <string name="title_filter_config">কনফিগারেশন ফাইল ফিল্টার করুন</string>
     <string name="filter_config_all">সব</string>
-    <string name="summary_scan_qrcode">ক্যামেরা স্ক্যান খুলতে পর্দায় ট্যাপ করুন</string>
     <string name="title_del_duplicate_config_count">%d ডুপ্লিকেট কনফিগারেশন মুছে ফেলুন</string>
     <string name="title_del_config_count">%dটি কনফিগারেশন মুছুন</string>
     <string name="title_import_config_count">%dটি কনফিগারেশন আমদানি করুন</string>
@@ -550,10 +549,6 @@
     <string name="acc_share_log">লগ শেয়ার করুন</string>
     <string name="acc_remove">প্রক্সি চেইনের সদস্য সরান</string>
     <string name="acc_add_member">প্রক্সি চেইনে সদস্য যোগ করুন</string>
-    <string name="acc_start_scanner">QR স্ক্যানার চালু করুন</string>
-    <string name="acc_stop_scanner">QR স্ক্যানার বন্ধ করুন</string>
-    <string name="acc_turn_torch_on">ফ্ল্যাশলাইট চালু করুন</string>
-    <string name="acc_turn_torch_off">ফ্ল্যাশলাইট বন্ধ করুন</string>
     <string name="acc_select_image">স্ক্যান করার জন্য ছবি নির্বাচন করুন</string>
     <string name="acc_locked">প্রিসেট আমদানি করলে নিয়মটি রাখা হবে</string>
     <string name="acc_open_menu">নেভিগেশন মেনু খুলুন</string>
@@ -562,9 +557,7 @@
     <string name="acc_save">সংরক্ষণ করুন</string>
     <string name="acc_update_subscriptions">সাবস্ক্রিপশন আপডেট করুন</string>
     <string name="acc_per_app_proxy_information">প্রতি-অ্যাপ প্রক্সির তথ্য</string>
-    <string name="permission_camera">ক্যামেরা</string>
     <string name="permission_notification">বিজ্ঞপ্তি</string>
-    <string name="permission_local_network">স্থানীয় নেটওয়ার্ক</string>
     <string name="subscription_update_updating">সাবস্ক্রিপশন আপডেট করা হচ্ছে: %1$s</string>
     <string name="subscription_update_progress">%2$s পরীক্ষা করা হচ্ছে: %1$s</string>
     <string name="tasker_blurb_start">%1$s চালু করুন</string>

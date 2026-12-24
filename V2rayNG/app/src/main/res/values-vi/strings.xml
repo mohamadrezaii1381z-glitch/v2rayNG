@@ -361,7 +361,6 @@
     <string name="title_sort_by_test_results">Sắp xếp theo kết quả kiểm tra</string>
     <string name="title_filter_config">Lọc cấu hình</string>
     <string name="filter_config_all">Tất cả</string>
-    <string name="summary_scan_qrcode">Chạm vào màn hình để mở camera và quét</string>
     <string name="title_del_duplicate_config_count">Xoá %d cấu hình trùng lặp</string>
     <string name="title_del_config_count">Xóa %d cấu hình</string>
     <string name="title_import_config_count">Nhập %d cấu hình</string>
@@ -548,10 +547,6 @@
     <string name="acc_share_log">Chia sẻ nhật ký</string>
     <string name="acc_remove">Xóa thành viên khỏi chuỗi proxy</string>
     <string name="acc_add_member">Thêm thành viên vào chuỗi proxy</string>
-    <string name="acc_start_scanner">Khởi động trình quét mã QR</string>
-    <string name="acc_stop_scanner">Dừng trình quét mã QR</string>
-    <string name="acc_turn_torch_on">Bật đèn pin</string>
-    <string name="acc_turn_torch_off">Tắt đèn pin</string>
     <string name="acc_select_image">Chọn ảnh để quét</string>
     <string name="acc_locked">Giữ quy tắc khi nhập cài đặt sẵn</string>
     <string name="acc_open_menu">Mở trình đơn điều hướng</string>
@@ -560,9 +555,7 @@
     <string name="acc_save">Lưu</string>
     <string name="acc_update_subscriptions">Cập nhật các gói đăng ký</string>
     <string name="acc_per_app_proxy_information">Thông tin proxy theo ứng dụng</string>
-    <string name="permission_camera">Máy ảnh</string>
     <string name="permission_notification">Thông báo</string>
-    <string name="permission_local_network">Mạng cục bộ</string>
     <string name="subscription_update_updating">Đang cập nhật gói đăng ký: %1$s</string>
     <string name="subscription_update_progress">Đang kiểm tra %2$s: %1$s</string>
     <string name="tasker_blurb_start">Khởi động %1$s</string>

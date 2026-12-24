@@ -361,7 +361,6 @@
     <string name="title_sort_by_test_results">依測試結果排序</string>
     <string name="title_filter_config">篩選設定</string>
     <string name="filter_config_all">所有</string>
-    <string name="summary_scan_qrcode">點一下螢幕以開啟相機並掃描</string>
     <string name="title_del_duplicate_config_count">刪除 %d 個重複設定</string>
     <string name="title_del_config_count">刪除 %d 個設定</string>
     <string name="title_import_config_count">匯入 %d 個設定</string>
@@ -548,10 +547,6 @@
     <string name="acc_share_log">分享日誌</string>
     <string name="acc_remove">移除代理鏈成員</string>
     <string name="acc_add_member">新增代理鏈成員</string>
-    <string name="acc_start_scanner">啟動 QR Code 掃描器</string>
-    <string name="acc_stop_scanner">停止 QR Code 掃描器</string>
-    <string name="acc_turn_torch_on">開啟手電筒</string>
-    <string name="acc_turn_torch_off">關閉手電筒</string>
     <string name="acc_select_image">選取要掃描的圖片</string>
     <string name="acc_locked">匯入預設時保留此規則</string>
     <string name="acc_open_menu">開啟導覽選單</string>
@@ -560,9 +555,7 @@
     <string name="acc_save">儲存</string>
     <string name="acc_update_subscriptions">更新訂閱</string>
     <string name="acc_per_app_proxy_information">個別應用程式代理資訊</string>
-    <string name="permission_camera">相機</string>
     <string name="permission_notification">通知</string>
-    <string name="permission_local_network">區域網路</string>
     <string name="subscription_update_updating">正在更新訂閱：%1$s</string>
     <string name="subscription_update_progress">正在測試 %2$s：%1$s</string>
     <string name="tasker_blurb_start">啟動 %1$s</string>

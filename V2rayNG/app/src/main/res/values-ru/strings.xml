@@ -361,7 +361,6 @@
     <string name="title_sort_by_test_results">Сортировать по результатам теста</string>
     <string name="title_filter_config">Фильтр профилей</string>
     <string name="filter_config_all">Все</string>
-    <string name="summary_scan_qrcode">Нажмите на экран, чтобы открыть камеру для сканирования</string>
     <string name="title_del_duplicate_config_count">Удалено дубликатов профилей: %d</string>
     <string name="title_del_config_count">Удалено профилей: %d</string>
     <string name="title_import_config_count">Импортировано профилей: %d</string>
@@ -554,10 +553,6 @@
     <string name="acc_share_log">Поделиться журналом</string>
     <string name="acc_remove">Удалить участника цепочки прокси</string>
     <string name="acc_add_member">Добавить участника цепочки прокси</string>
-    <string name="acc_start_scanner">Запустить сканер QR-кодов</string>
-    <string name="acc_stop_scanner">Остановить сканер QR-кодов</string>
-    <string name="acc_turn_torch_on">Включить фонарик</string>
-    <string name="acc_turn_torch_off">Отключить фонарик</string>
     <string name="acc_select_image">Выбрать изображение для сканирования</string>
     <string name="acc_locked">Правило сохраняется при импорте набора</string>
     <string name="acc_open_menu">Открыть меню навигации</string>
@@ -566,9 +561,7 @@
     <string name="acc_save">Сохранить</string>
     <string name="acc_update_subscriptions">Обновить подписки</string>
     <string name="acc_per_app_proxy_information">Сведения о прокси для приложений</string>
-    <string name="permission_camera">Камера</string>
     <string name="permission_notification">Уведомления</string>
-    <string name="permission_local_network">Локальная сеть</string>
     <string name="subscription_update_updating">Обновление подписки: %1$s</string>
     <string name="subscription_update_progress">Тестирование %2$s: %1$s</string>
     <string name="tasker_blurb_start">Запустить %1$s</string>
