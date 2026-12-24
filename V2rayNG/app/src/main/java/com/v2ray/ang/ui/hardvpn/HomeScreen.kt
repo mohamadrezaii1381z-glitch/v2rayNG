@@ -362,8 +362,8 @@ private fun ServerCard(state: HardVpnUiState, pageWidth: Dp, onClick: () -> Unit
                     maxLines = 1,
                 )
             }
-            // Every engine reports its own counters, so this holds for any connection.
-            if (state.isConnected) {
+            // WireGuard traffic is deliberately not shown.
+            if (state.isConnected && state.wireGuard.activeProfileId == null) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
                 Row(modifier = Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) {
                     LiveSpeed(AppIcon.Download, R.string.hv_download, DownloadAccent, state.downloadSpeed, Modifier.weight(1f))
