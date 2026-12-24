@@ -27,9 +27,12 @@ fun addRecent(entries: List<RecentEntry>, entry: RecentEntry): List<RecentEntry>
     (listOf(entry) + entries.filterNot { it.kind == entry.kind && (it.id == entry.id || it.sameRenumbered(entry)) })
         .take(MAX_STORED_RECENTS)
 
-/** Downloaded lists give a server a new id on update; WireGuard ids are stable, names may repeat. */
+/**
+ * Xray lists give a server a new id on every update. WireGuard and OpenVPN ids are stable, and
+ * OpenVPN names are often only the country, so a name never identifies a server there.
+ */
 private fun RecentEntry.sameRenumbered(other: RecentEntry): Boolean =
-    kind != RecentKind.WireGuard && name == other.name
+    (kind == RecentKind.Home || kind == RecentKind.Explore) && name == other.name
 
 private fun SafeServer.toHomeServer(kind: RecentKind) = HomeServer(kind, guid, displayName, countryCode, pingMs)
 
@@ -71,8 +74,7 @@ fun visibleRecents(state: HardVpnUiState): List<HomeServer> {
             RecentKind.WireGuard -> state.wireGuard.profiles.firstOrNull { it.id == entry.id }
                 ?.let { HomeServer(entry.kind, it.id, it.name) }
 
-            RecentKind.OpenVpn -> state.openVpn.servers
-                .run { firstOrNull { it.id == entry.id } ?: firstOrNull { it.name == entry.name } }
+            RecentKind.OpenVpn -> state.openVpn.servers.firstOrNull { it.id == entry.id }
                 ?.let { HomeServer(entry.kind, it.id, it.name, it.countryCode) }
 
             null -> null

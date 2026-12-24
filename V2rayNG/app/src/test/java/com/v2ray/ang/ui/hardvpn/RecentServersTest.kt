@@ -55,6 +55,13 @@ class RecentServersTest {
     }
 
     @Test
+    fun openVpnServersWithTheSameCountryNameStaySeparate() {
+        val recents = addRecent(listOf(entry(RecentKind.OpenVpn, "o1", "Japan")), entry(RecentKind.OpenVpn, "gone", "Japan"))
+        assertEquals(listOf("gone", "o1"), recents.map { it.id })
+        assertEquals(listOf("o1"), visibleRecents(state.copy(recents = recents)).map { it.id })
+    }
+
+    @Test
     fun homeDescribesTheRunningServerThenReturnsToTheHomeServer() {
         val connected = state.copy(phase = ConnectionPhase.Connected)
         assertEquals("w1", currentHomeServer(connected.copy(wireGuard = state.wireGuard.copy(activeProfileId = "w1")))?.id)
