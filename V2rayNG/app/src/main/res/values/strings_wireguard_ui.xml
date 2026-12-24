@@ -17,9 +17,4 @@
     <string name="wg_ui_delete">Delete profile</string>
     <string name="wg_ui_delete_message">Remove “%1$s” and its stored configuration from this device?</string>
     <string name="wg_ui_empty">No profiles yet. Use + to import a copied configuration.</string>
-    <string name="wg_ui_disconnected">Disconnected</string>
-    <string name="wg_ui_connecting">Connecting…</string>
-    <string name="wg_ui_connected">Connected</string>
-    <string name="wg_ui_disconnecting">Disconnecting…</string>
-    <string name="wg_ui_error">Connection failed</string>
 </resources>

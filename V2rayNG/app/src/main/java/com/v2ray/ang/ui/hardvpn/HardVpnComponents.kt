@@ -1,38 +1,46 @@
 package com.v2ray.ang.ui.hardvpn
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import android.content.Context
+import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,56 +48,87 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 
 /*
- * Shared HardVPN surfaces. These are transcribed from the supplied design source so every
- * screen keeps the same card geometry, type scale, icon weight and interaction feedback.
+ * Shared HardVPN surfaces. Every screen is built from these, so card geometry, type scale,
+ * icon weight and interaction feedback stay the same across the app.
  */
 
+/** Page frame: brand background, safe insets, keyboard-aware content and pinned bottom bars. */
 @Composable
-fun GlobeBackground(modifier: Modifier = Modifier) {
-    val overlay = remember {
-        Brush.verticalGradient(
-            listOf(
-                Navy.copy(alpha = 0.55f),
-                Navy.copy(alpha = 0.65f),
-                Navy.copy(alpha = 0.84f),
-                Navy.copy(alpha = 0.97f),
+fun HardVpnPage(
+    bottomBar: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Navy, contentColor = Color.White) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                    )
+                )
+                .imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth(),
+                content = content,
             )
-        )
+            bottomBar()
+        }
     }
-    Box(modifier = modifier.background(Navy)) {
-        Image(
-            painter = painterResource(R.drawable.hardvpn_earth),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.Center,
-        )
-        Box(modifier = Modifier.fillMaxSize().background(overlay))
-    }
+}
+
+/** Digits with units: always left-to-right, with equal digit widths so values do not jitter. */
+@Composable
+fun NumberText(
+    text: String,
+    color: Color,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight = FontWeight.SemiBold,
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        color = color,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        maxLines = 1,
+        style = LocalTextStyle.current.copy(
+            textDirection = TextDirection.Ltr,
+            fontFeatureSettings = "tnum",
+        ),
+    )
 }
 
 /** Base card used by every HardVPN list and information block. */
@@ -111,34 +150,35 @@ fun ScreenHeader(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
-    action: (@Composable () -> Unit)? = null,
+    action: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = if (onBack == null) 20.dp else 6.dp, end = 18.dp)
+            .heightIn(min = 68.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
+            val label = stringResource(R.string.hv_action_back)
             Box(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack),
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                DrawIcon(AppIcon.Back, Color.White, Modifier.size(22.dp))
+                DrawIcon(AppIcon.Back, Color.White, Modifier.size(24.dp))
             }
         }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = if (onBack == null) 4.dp else 0.dp),
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
+                modifier = Modifier.semantics { heading() },
                 color = Color.White,
-                fontSize = 19.sp,
+                fontSize = 21.sp,
+                lineHeight = 30.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -147,34 +187,50 @@ fun ScreenHeader(
                 Text(
                     text = subtitle,
                     color = Muted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (action != null) action() else if (onBack != null) Spacer(Modifier.size(48.dp))
+        action?.invoke(this)
+    }
+}
+
+/** Square header control: 44dp artwork inside a 48dp touch target. */
+@Composable
+fun HeaderIconButton(
+    icon: AppIcon,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    tint: Color = LightBlue,
+    container: Color = ControlColor,
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .padding(2.dp)
+            .clip(ControlShape)
+            .background(container)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        DrawIcon(icon, if (enabled) tint else tint.copy(alpha = 0.35f), Modifier.size(20.dp))
     }
 }
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = text.uppercase(),
-        modifier = modifier,
+        text = text,
+        modifier = modifier.semantics { heading() },
         color = LightBlue,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.sp,
-    )
-}
-
-@Composable
-fun PingDot(pingMs: Long?, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .size(6.dp)
-            .background(pingColor(pingMs), CircleShape)
+        fontSize = 13.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
     )
 }
 
@@ -183,32 +239,56 @@ fun PingDot(pingMs: Long?, modifier: Modifier = Modifier) {
 fun SignalBars(pingMs: Long?, modifier: Modifier = Modifier) {
     val activeBars = activeSignalBars(pingMs)
     val activeColor = pingColor(pingMs)
-    Canvas(
-        modifier = modifier.semantics {
-            contentDescription = if (activeBars == 0) {
-                "Latency not measured yet"
-            } else {
-                "Signal quality based on measured latency"
-            }
-        }
-    ) {
+    Canvas(modifier = modifier) {
         for (bar in 0..3) {
-            val barHeight = size.height * (0.3f + bar * 0.2f)
+            val barHeight = size.height * (0.4f + bar * 0.2f)
             drawRoundRect(
-                color = if (bar < activeBars) activeColor
-                else Color(0xFF8497AE).copy(alpha = 0.32f),
-                topLeft = Offset(bar * size.width / 4f, size.height - barHeight),
-                size = Size(size.width / 6f, barHeight),
-                cornerRadius = CornerRadius(1.dp.toPx())
+                color = if (bar < activeBars) activeColor else Color(0xFF33415F),
+                topLeft = Offset(bar * size.width / 3.7f, size.height - barHeight),
+                size = Size(size.width / 5.5f, barHeight),
+                cornerRadius = CornerRadius(1.dp.toPx()),
             )
         }
     }
 }
 
+/** Measured latency with its signal meter, read by TalkBack as one value. */
+@Composable
+fun PingBadge(pingMs: Long?, modifier: Modifier = Modifier) {
+    val measured = pingMs?.takeIf { it > 0L }
+    val spoken = if (measured == null) {
+        stringResource(R.string.hv_ping_unknown)
+    } else {
+        stringResource(R.string.hv_ping_value, measured.toInt())
+    }
+    Row(
+        modifier = modifier.clearAndSetSemantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SignalBars(pingMs = measured, modifier = Modifier.size(width = 18.dp, height = 13.dp))
+        NumberText(text = pingLabel(measured), color = pingColor(measured), fontSize = 13.sp)
+    }
+}
+
 /**
- * Country marker. Uses `flag_xx` when such a drawable is present and otherwise falls back to
- * the ISO code, so adding real flag assets later needs no code change.
+ * Decoded flags, shared by all lists. Compose does not cache bitmaps between rows, so without
+ * this every row scrolled into view would decode its flag again on the main thread.
  */
+private object FlagCache {
+    private val bitmaps = LruCache<String, ImageBitmap>(32)
+
+    fun get(context: Context, countryCode: String?): ImageBitmap? {
+        val name = flagDrawableName(countryCode) ?: return null
+        bitmaps.get(name)?.let { return it }
+        // Resource shrinking is off; if it is ever enabled, keep @drawable/flag_* explicitly.
+        val id = context.resources.getIdentifier(name, "drawable", context.packageName)
+        if (id == 0) return null
+        return ImageBitmap.imageResource(context.resources, id).also { bitmaps.put(name, it) }
+    }
+}
+
+/** Round country flag, or a globe when the location is unknown. Decorative: rows carry the name. */
 @Composable
 fun CountryFlagChip(
     countryCode: String?,
@@ -216,446 +296,122 @@ fun CountryFlagChip(
     size: Dp = 40.dp,
 ) {
     val context = LocalContext.current
-    val drawableName = flagDrawableName(countryCode)
-    val resourceId = remember(drawableName) {
-        drawableName?.let { context.resources.getIdentifier(it, "drawable", context.packageName) } ?: 0
-    }
+    val flag = remember(countryCode) { FlagCache.get(context, countryCode) }
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color(0xFF263A56), CircleShape)
-            .semantics {
-                contentDescription = countryCode?.let { "Country $it" } ?: "Location unknown"
-            },
+            .background(SelectedCardColor)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (resourceId != 0) {
+        if (flag != null) {
             Image(
-                painter = painterResource(resourceId),
+                bitmap = flag,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
         } else {
-            Text(
-                text = countryCode ?: "VPN",
-                color = Color.White,
-                fontSize = if (size < 32.dp) 10.sp else 12.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
+            DrawIcon(AppIcon.Globe, LightBlue, Modifier.size(size * 0.52f))
         }
     }
 }
 
-/** Real traffic statistic card: speed plus this session's total. */
+/** One server in any list. Only safe fields are accepted; no technical detail can be shown. */
 @Composable
-fun StatisticCard(
-    title: String,
-    icon: AppIcon,
-    accent: Color,
-    speedBytesPerSecond: Long,
-    totalBytes: Long,
-    connected: Boolean,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = CardShape,
-        color = CardColor.copy(alpha = 0.94f),
-        border = CardBorder,
-    ) {
-        Column(
-            modifier = Modifier.padding(
-                horizontal = 14.dp,
-                vertical = if (compact) 10.dp else 14.dp
-            )
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.weight(1f),
-                    color = Muted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(23.dp)
-                        .background(accent.copy(alpha = 0.17f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DrawIcon(icon, accent, Modifier.size(13.dp))
-                }
-            }
-
-            Spacer(Modifier.height(if (compact) 3.dp else 8.dp))
-
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.semantics {
-                    contentDescription = if (connected) {
-                        "$title speed ${formatSpeed(speedBytesPerSecond)}, session total ${formatBytes(totalBytes)}"
-                    } else {
-                        "$title speed unavailable while disconnected"
-                    }
-                },
-            ) {
-                Text(
-                    text = if (connected) splitSpeedValue(speedBytesPerSecond) else "--",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                Text(
-                    text = if (connected) splitSpeedUnit(speedBytesPerSecond) else "B/s",
-                    modifier = Modifier.padding(bottom = 3.dp),
-                    color = Color(0xFFD0DAE8),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
-
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (connected) formatBytes(totalBytes) else "0 B",
-                color = Muted,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-private fun splitSpeedValue(bytesPerSecond: Long): String =
-    formatSpeed(bytesPerSecond).substringBefore(' ')
-
-private fun splitSpeedUnit(bytesPerSecond: Long): String =
-    formatSpeed(bytesPerSecond).substringAfter(' ', "B/s")
-
-/** Home server card: friendly name, country, measured ping, signal and selection chevron. */
-@Composable
-fun SelectedServerCard(
-    serverName: String,
+fun ServerRow(
+    name: String,
     countryCode: String?,
-    location: String,
-    pingMs: Long?,
-    sourceLabel: String,
-    autoSelect: Boolean,
-    compact: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit = {},
 ) {
-    Surface(
-        onClick = onClick,
+    val shape = remember { RoundedCornerShape(16.dp) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(SelectedCardColor)
+                        .border(1.dp, ElectricBlue.copy(alpha = 0.6f), shape)
+                } else Modifier
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 62.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CountryFlagChip(countryCode = countryCode, size = 38.dp)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 13.dp),
+        ) {
+            Text(
+                text = name,
+                color = Color.White,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        trailing()
+    }
+}
+
+@Composable
+internal fun ConnectBarLayout(
+    serverName: String?,
+    countryCode: String?,
+    caption: String,
+    connected: Boolean,
+    button: @Composable () -> Unit,
+) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics {
-                contentDescription = "Selected server $serverName. Open the Home server list."
-            },
-        shape = CardShape,
-        color = CardColor,
-        border = CardBorder,
+            .background(Color(0xFF081024)),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         Row(
-            modifier = Modifier.padding(
-                horizontal = 15.dp,
-                vertical = if (compact) 11.dp else 14.dp
-            ),
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CountryFlagChip(countryCode = countryCode, modifier = Modifier.size(38.dp), size = 38.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            CountryFlagChip(countryCode = countryCode, size = 38.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+            ) {
                 Text(
-                    text = serverName.ifBlank { "No server selected" },
+                    text = serverName ?: stringResource(R.string.hv_server_none),
                     color = Color.White,
                     fontSize = 14.sp,
+                    lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(3.dp))
                 Text(
-                    text = listOf(location, sourceLabel)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · ")
-                        .ifBlank { "Tap to choose a server" },
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (autoSelect) {
-                    Text(
-                        text = "Smart auto select",
-                        color = LightBlue,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = pingLabel(pingMs),
-                    color = pingColor(pingMs),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                Text(
-                    text = if (pingMs != null && pingMs > 0L) "measured" else "untested",
-                    color = Muted,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
-            Spacer(Modifier.width(7.dp))
-            SignalBars(pingMs = pingMs, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(8.dp))
-            DrawIcon(AppIcon.Chevron, Muted, Modifier.size(13.dp))
-        }
-    }
-}
-
-/**
- * "Boost Security" replaces the design's WARP card in place, keeping its geometry and
- * interaction. It is bound to one verified engine preference (local DNS interception) and
- * never claims protection that is not actually configured.
- */
-@Composable
-fun BoostSecurityCard(
-    compact: Boolean,
-    enabled: Boolean,
-    connected: Boolean,
-    onToggle: () -> Unit,
-) {
-    val borderColor by animateColorAsState(
-        targetValue = if (enabled) ElectricBlue.copy(alpha = 0.55f)
-        else Color.White.copy(alpha = 0.07f),
-        animationSpec = tween(200),
-        label = "boostBorder",
-    )
-    val cardColor by animateColorAsState(
-        targetValue = if (enabled) SelectedCardColor else CardColor,
-        animationSpec = tween(200),
-        label = "boostCard",
-    )
-
-    Surface(
-        onClick = onToggle,
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics {
-                stateDescription = when {
-                    enabled && connected -> "Local DNS protection enabled in settings"
-                    enabled -> "Local DNS protection enabled for the next connection"
-                    else -> "Local DNS protection disabled"
-                }
-            },
-        shape = CardShape,
-        color = cardColor,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                start = 15.dp,
-                end = 10.dp,
-                top = if (compact) 6.dp else 9.dp,
-                bottom = if (compact) 6.dp else 9.dp,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(ElectricBlue.copy(alpha = 0.16f))
-                    .border(1.dp, ElectricBlue.copy(alpha = 0.25f), RoundedCornerShape(11.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                DrawIcon(AppIcon.Shield, LightBlue, Modifier.size(21.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Boost Security",
-                    color = Color.White,
+                    text = caption,
+                    color = if (connected) HardGreen else Muted,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "افزایش امنیت",
-                    color = Color(0xFFD0E2FA),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    PingDot(pingMs = if (enabled) 30L else null, modifier = Modifier.size(5.dp))
-                    Text(
-                        text = when {
-                            enabled && connected -> "Local DNS on · applies next connection"
-                            enabled -> "Local DNS on · used on next connection"
-                            else -> "Local DNS off · no protection claimed"
-                        },
-                        color = Muted,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(4.dp))
-            HardVpnSwitch(selected = enabled, onToggle = onToggle)
-        }
-    }
-}
-
-@Composable
-fun HardVpnSwitch(selected: Boolean, onToggle: () -> Unit) {
-    val trackBorder by animateColorAsState(
-        targetValue = if (selected) LightBlue.copy(alpha = 0.55f)
-        else Color.White.copy(alpha = 0.14f),
-        animationSpec = tween(200),
-        label = "switchBorder",
-    )
-    val knobOffset by animateDpAsState(
-        targetValue = if (selected) 23.dp else 3.dp,
-        animationSpec = tween(200),
-        label = "switchKnob",
-    )
-    val trackBrush = remember {
-        Brush.linearGradient(listOf(Color(0xFF348AFF), ElectricBlue))
-    }
-
-    Box(
-        modifier = Modifier
-            .size(width = 46.dp, height = 48.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Switch,
-                onClickLabel = if (selected) "Turn off" else "Turn on",
-                onClick = onToggle,
-            )
-            .semantics {
-                stateDescription = if (selected) "On" else "Off"
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 46.dp, height = 26.dp)
-                .clip(RoundedCornerShape(50))
-                .then(
-                    if (selected) Modifier.background(trackBrush)
-                    else Modifier.background(Color(0xFF22314A))
-                )
-                .border(1.dp, trackBorder, RoundedCornerShape(50)),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = knobOffset)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) {
-                    Canvas(modifier = Modifier.size(11.dp)) {
-                        val strokeWidth = size.minDimension * 0.22f
-                        drawLine(
-                            color = ElectricBlue,
-                            start = Offset(size.width * 0.16f, size.height * 0.54f),
-                            end = Offset(size.width * 0.40f, size.height * 0.78f),
-                            strokeWidth = strokeWidth,
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = ElectricBlue,
-                            start = Offset(size.width * 0.40f, size.height * 0.78f),
-                            end = Offset(size.width * 0.86f, size.height * 0.24f),
-                            strokeWidth = strokeWidth,
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Sponsors & support placeholders. No sponsor name, image, link or payment address is
- * invented: the rows stay explicitly empty until real data is supplied.
- */
-@Composable
-fun SponsorsCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onOpen,
-        modifier = modifier.fillMaxWidth(),
-        shape = CardShape,
-        color = CardColor.copy(alpha = 0.85f),
-        border = CardBorder,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(Gold.copy(alpha = 0.12f), RoundedCornerShape(11.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                DrawIcon(AppIcon.Heart, Gold, Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(11.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Sponsors & Support",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "Sponsor slots are ready, none configured yet",
-                    color = Muted,
-                    fontSize = 10.sp,
+                    lineHeight = 18.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            DrawIcon(AppIcon.Chevron, Muted, Modifier.size(13.dp))
+            button()
         }
     }
 }
@@ -666,45 +422,25 @@ fun HardVpnBottomNavigation(
     compact: Boolean,
     onSelect: (HardVpnDestination) -> Unit,
 ) {
-    Surface(color = Navy.copy(alpha = 0.94f)) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color.White.copy(alpha = 0.07f))
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = if (compact) 2.dp else 5.dp)
-            ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(NavigationColor),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Row(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = if (compact) 2.dp else 7.dp)
+        ) {
+            HardVpnDestination.entries.forEach { destination ->
                 NavigationItem(
-                    title = "Home",
-                    icon = AppIcon.Home,
-                    selected = selected == HardVpnDestination.Home,
-                    onClick = { onSelect(HardVpnDestination.Home) },
-                    modifier = Modifier.weight(1f),
-                )
-                NavigationItem(
-                    title = "ExploreVPN",
-                    icon = AppIcon.Globe,
-                    selected = selected == HardVpnDestination.ExploreVpn,
-                    onClick = { onSelect(HardVpnDestination.ExploreVpn) },
-                    modifier = Modifier.weight(1f),
-                )
-                NavigationItem(
-                    title = "WireGuard",
-                    icon = AppIcon.Bolt,
-                    selected = selected == HardVpnDestination.WireGuard,
-                    onClick = { onSelect(HardVpnDestination.WireGuard) },
-                    modifier = Modifier.weight(1f),
-                )
-                NavigationItem(
-                    title = "Import",
-                    icon = AppIcon.Download,
-                    selected = selected == HardVpnDestination.ImportConfig,
-                    onClick = { onSelect(HardVpnDestination.ImportConfig) },
+                    destination = destination,
+                    selected = selected == destination,
+                    onClick = { onSelect(destination) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -714,32 +450,91 @@ fun HardVpnBottomNavigation(
 
 @Composable
 private fun NavigationItem(
-    title: String,
-    icon: AppIcon,
+    destination: HardVpnDestination,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tint = if (selected) Color(0xFF6BA8FF) else Color(0xFFA5B5C9)
+    val icon = when (destination) {
+        HardVpnDestination.Home -> AppIcon.Home
+        HardVpnDestination.ExploreVpn -> AppIcon.Globe
+        HardVpnDestination.WireGuard -> AppIcon.Shield
+        HardVpnDestination.ImportConfig -> AppIcon.Paste
+    }
+    val title = stringResource(
+        when (destination) {
+            HardVpnDestination.Home -> R.string.hv_nav_home
+            HardVpnDestination.ExploreVpn -> R.string.hv_nav_explore
+            HardVpnDestination.WireGuard -> R.string.hv_nav_wireguard
+            HardVpnDestination.ImportConfig -> R.string.hv_nav_import
+        }
+    )
+    val violet = destination == HardVpnDestination.WireGuard
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 2.dp),
+            .clip(RoundedCornerShape(16.dp))
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        DrawIcon(icon, tint, Modifier.size(21.dp))
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 29.dp)
+                .then(
+                    if (selected) {
+                        Modifier.background(
+                            if (violet) Color(0xFF2C1657) else Color(0xFF12295C),
+                            CircleShape,
+                        )
+                    } else Modifier
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            DrawIcon(
+                icon = icon,
+                color = when {
+                    !selected -> Muted
+                    violet -> Color(0xFFD7A6FF)
+                    else -> Color(0xFF5FA8FF)
+                },
+                modifier = Modifier.size(21.dp),
+            )
+        }
         Text(
             text = title,
             color = if (selected) Color.White else Muted,
-            fontSize = 10.sp,
-            lineHeight = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 11.sp,
+            lineHeight = 17.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/** Selectable filter pill used above the lists. */
+@Composable
+fun ChoiceChip(
+    text: String,
+    icon: AppIcon?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) Color(0xFF14306F) else ControlColor)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val color = if (selected) Color.White else Muted
+        if (icon != null) DrawIcon(icon, color, Modifier.size(16.dp))
+        Text(text = text, color = color, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1)
     }
 }
 
@@ -756,7 +551,7 @@ fun HardVpnTextField(
     minHeight: Dp = 52.dp,
     contentDescription: String? = null,
 ) {
-    val shape = remember { RoundedCornerShape(14.dp) }
+    val shape = remember { RoundedCornerShape(16.dp) }
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -770,8 +565,8 @@ fun HardVpnTextField(
         singleLine = singleLine,
         textStyle = TextStyle(
             color = Color.White,
+            fontFamily = HardVpnFont,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
         ),
         cursorBrush = SolidColor(LightBlue),
         keyboardOptions = KeyboardOptions(imeAction = imeAction, keyboardType = keyboardType),
@@ -782,7 +577,7 @@ fun HardVpnTextField(
                     .heightIn(min = minHeight)
                     .clip(shape)
                     .background(CardColor)
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+                    .border(1.dp, Hairline, shape)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -810,7 +605,8 @@ fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    val shape = remember { RoundedCornerShape(14.dp) }
+    val clearLabel = stringResource(R.string.hv_action_clear_search)
+    val shape = remember { RoundedCornerShape(16.dp) }
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -820,8 +616,8 @@ fun SearchField(
         singleLine = true,
         textStyle = TextStyle(
             color = Color.White,
+            fontFamily = HardVpnFont,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
         ),
         cursorBrush = SolidColor(LightBlue),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -829,11 +625,11 @@ fun SearchField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
+                    .heightIn(min = 48.dp)
                     .clip(shape)
                     .background(CardColor)
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
-                    .padding(start = 14.dp, end = 6.dp),
+                    .border(1.dp, Hairline, shape)
+                    .padding(start = 14.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DrawIcon(AppIcon.Search, LightBlue, Modifier.size(19.dp))
@@ -853,13 +649,13 @@ fun SearchField(
                 if (query.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .clickable(
                                 role = Role.Button,
-                                onClickLabel = "Clear search",
-                                onClick = { onQueryChange("") },
-                            ),
+                                                                onClick = { onQueryChange("") },
+                            )
+                            .semantics { contentDescription = clearLabel },
                         contentAlignment = Alignment.Center,
                     ) {
                         DrawIcon(AppIcon.Close, Muted, Modifier.size(16.dp))
@@ -879,42 +675,38 @@ fun PrimaryButton(
     outlined: Boolean = false,
     destructive: Boolean = false,
 ) {
-    val shape = remember { RoundedCornerShape(14.dp) }
-    val background = when {
-        !enabled -> Color(0xFF22314A)
-        destructive -> Color(0xFF3A1D26)
-        outlined -> Color.Transparent
-        else -> ElectricBlue
-    }
+    val shape = remember { RoundedCornerShape(16.dp) }
     val contentColor = when {
         !enabled -> Muted.copy(alpha = 0.6f)
-        destructive -> Color(0xFFFF9DAF)
+        destructive -> Danger
         outlined -> LightBlue
         else -> Color.White
     }
-    Surface(
-        onClick = { if (enabled) onClick() },
+    Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .semantics { this.stateDescription = if (enabled) "Enabled" else "Disabled" },
-        enabled = enabled,
-        shape = shape,
-        color = background,
-        border = if (outlined) BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.5f)) else null,
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = text,
-                color = contentColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            .clip(shape)
+            .then(
+                when {
+                    !enabled -> Modifier.background(ControlColor)
+                    destructive -> Modifier.background(Color(0xFF3A1D26))
+                    outlined -> Modifier.border(1.dp, ElectricBlue.copy(alpha = 0.6f), shape)
+                    else -> Modifier.background(PrimaryBrush)
+                }
             )
-        }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = contentColor,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -928,64 +720,70 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 42.dp),
+            .padding(horizontal = 24.dp, vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        DrawIcon(icon, LightBlue.copy(alpha = 0.75f), Modifier.size(28.dp))
-        Spacer(Modifier.height(14.dp))
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .background(ControlColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            DrawIcon(icon, LightBlue, Modifier.size(30.dp))
+        }
+        Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             color = Color.White,
-            fontSize = 15.sp,
+            fontSize = 17.sp,
+            lineHeight = 26.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = body,
             color = Muted,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
+            fontSize = 13.sp,
+            lineHeight = 21.sp,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 24.dp),
         )
     }
 }
 
 @Composable
 fun InfoBanner(message: String, isError: Boolean, onDismiss: () -> Unit) {
-    val accent = if (isError) Color(0xFFFF8A9B) else LightBlue
+    val accent = if (isError) Danger else LightBlue
     Surface(
         onClick = onDismiss,
         modifier = Modifier
+            .widthIn(max = 640.dp)
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .semantics { contentDescription = message },
-        shape = RoundedCornerShape(14.dp),
-        color = if (isError) Color(0xFF2A1720) else Color(0xFF152A44),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = if (isError) Color(0xFF2A1720) else Color(0xFF12244A),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DrawIcon(AppIcon.Info, accent, Modifier.size(16.dp))
+            DrawIcon(AppIcon.Info, accent, Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
             Text(
                 text = message,
                 modifier = Modifier.weight(1f),
                 color = Color.White,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "OK",
+                text = stringResource(R.string.hv_action_ok),
                 color = accent,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -1007,19 +805,19 @@ fun ConfirmDialog(
         titleContentColor = Color.White,
         textContentColor = Muted,
         title = { Text(text = title, fontWeight = FontWeight.Bold) },
-        text = { Text(text = message, lineHeight = 20.sp, fontWeight = FontWeight.Medium) },
+        text = { Text(text = message, lineHeight = 20.sp) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(
                     text = confirmLabel,
-                    color = if (destructive) Color(0xFFFF9DAF) else LightBlue,
+                    color = if (destructive) Danger else LightBlue,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Cancel", color = Muted)
+                Text(text = stringResource(R.string.hv_action_cancel), color = Muted)
             }
         },
     )
