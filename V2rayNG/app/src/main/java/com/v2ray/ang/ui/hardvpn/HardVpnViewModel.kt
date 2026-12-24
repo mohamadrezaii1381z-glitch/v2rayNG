@@ -72,6 +72,7 @@ data class HardVpnUiState(
     val wireGuard: WireGuardUiState = WireGuardUiState(),
     val openVpn: OpenVpnUiState = OpenVpnUiState(),
     val termsAccepted: Boolean = true,
+    val recents: List<RecentEntry> = emptyList(),
 ) {
     val isConnected: Boolean get() = phase == ConnectionPhase.Connected
     val isBusy: Boolean get() = phase == ConnectionPhase.Connecting ||
@@ -119,6 +120,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private var lastTrafficDownlink = 0L
     private var lastTrafficSampleAt = 0L
     private var pendingDomain: ConfigDomain = ConfigDomain.Home
+
+    /** Xray server of the start in progress; it becomes recent only when the daemon confirms it. */
+    private var pendingRecent: RecentEntry? = null
 
     /**
      * Operation id of the newest connection request, issued by
@@ -409,6 +413,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             statusMessage = null,
             sessionStartedAt = startedAt,
         )
+        pendingRecent?.let(::recordRecent)
+        pendingRecent = null
         resetTrafficBaseline()
         engine.requestTraffic()
     }
@@ -426,6 +432,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     /** Resets the shared connection state once the Xray daemon is known to be stopped. */
     private fun markEngineStopped() {
         engineStartUnconfirmed = false
+        pendingRecent = null
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         HardVpnConnectionCoordinator.markIdle()
@@ -449,6 +456,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // competing Xray start attempt, not to the tunnel this UI is showing; the
         // backend's own DOWN event decides the WireGuard session's fate.
         if (_uiState.value.tracksInProcessTunnel) return
+        pendingRecent = null
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         // Automatic selection must test again instead of returning to the same server.
@@ -483,10 +491,13 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     /**
      * Resolves which server the engine should use and validates that one exists.
      * Returns false when there is nothing to connect to; the UI then shows the reason.
+     *
+     * @param replaceCurrent switches to the selected server even while another one of the same
+     * section is connected; the running one is stopped and confirmed first, as for any switch
      */
-    suspend fun prepareConnection(domain: ConfigDomain): Boolean {
+    suspend fun prepareConnection(domain: ConfigDomain, replaceCurrent: Boolean = false): Boolean {
         if (connectGuard.get() || _uiState.value.isBusy) return false
-        if (_uiState.value.isConnected && _uiState.value.activeDomain == domain &&
+        if (!replaceCurrent && _uiState.value.isConnected && _uiState.value.activeDomain == domain &&
             !_uiState.value.tracksInProcessTunnel
         ) return false
         connectGuard.set(true)
@@ -580,6 +591,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
         repository.selectServer(chosen.guid, domain)
         refreshActiveServer()
+        pendingRecent = when (domain) {
+            ConfigDomain.Home -> RecentKind.Home
+            ConfigDomain.Explore -> RecentKind.Explore
+            ConfigDomain.Manual -> null
+        }?.let { RecentEntry(it, chosen.guid, chosen.displayName) }
         return true
     }
 
@@ -912,6 +928,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             selectedManual = repository.selectedGuid(ConfigDomain.Manual),
             autoSelect = repository.isAutoSelect(ConfigDomain.Home),
             activeDomain = repository.activeDomain(),
+            recents = repository.recentServers(),
         )
         if (!initialized) {
             initialized = true
@@ -940,6 +957,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         val domain = repository.activeDomain()
         val ping = guid?.let { repository.persistedPing(it) }
         _uiState.value = _uiState.value.copy(
+            // Automatic selection may have just chosen another server.
+            selectedHome = repository.selectedGuid(ConfigDomain.Home),
+            selectedExplore = repository.selectedGuid(ConfigDomain.Explore),
             activeDomain = domain,
             activeServerName = repository.activeServerLabel(),
             activeServerCountryCode = repository.activeServerCountryCode(),
@@ -958,6 +978,42 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     // ------------------------------------------------------------------
 
     fun selectServer(domain: ConfigDomain, guid: String) {
+        applySelection(domain, guid)
+        if (_uiState.value.isConnected) {
+            // Selection never restarts the tunnel by itself. The running connection keeps
+            // its configuration until the user presses Connect, which goes through the
+            // centralized stop-confirm-start sequence.
+            showBanner(localized(R.string.hardvpn_msg_selected_reconnect))
+        }
+    }
+
+    /**
+     * Selects a recent server for the connection requested right after this call. Returns false
+     * while another operation runs, so a refused tap never changes the selection.
+     */
+    fun selectRecent(server: HomeServer): Boolean {
+        if (connectGuard.get() || _uiState.value.isBusy) return false
+        when (server.kind) {
+            RecentKind.Home -> applySelection(ConfigDomain.Home, server.id)
+            RecentKind.Explore -> applySelection(ConfigDomain.Explore, server.id)
+            RecentKind.OpenVpn -> {
+                openVpnRepository.selectServer(server.id)
+                updateOpenVpn { it.copy(selectedServerId = server.id) }
+            }
+
+            RecentKind.WireGuard -> Unit
+        }
+        return true
+    }
+
+    private fun recordRecent(entry: RecentEntry) {
+        val updated = addRecent(_uiState.value.recents, entry)
+        if (updated == _uiState.value.recents) return
+        repository.storeRecentServers(updated)
+        _uiState.value = _uiState.value.copy(recents = updated)
+    }
+
+    private fun applySelection(domain: ConfigDomain, guid: String) {
         repository.selectServer(guid, domain)
         if (domain == ConfigDomain.Home) {
             repository.setAutoSelect(false)
@@ -969,12 +1025,6 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             autoSelect = repository.isAutoSelect(ConfigDomain.Home),
         )
         refreshActiveServer()
-        if (_uiState.value.isConnected) {
-            // Selection never restarts the tunnel by itself. The running connection keeps
-            // its configuration until the user presses Connect, which goes through the
-            // centralized stop-confirm-start sequence.
-            showBanner(localized(R.string.hardvpn_msg_selected_reconnect))
-        }
     }
 
     fun setAutoSelect(enabled: Boolean) {
@@ -1404,6 +1454,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             statusMessage = null,
             sessionStartedAt = System.currentTimeMillis(),
         )
+        val wireGuard = _uiState.value.wireGuard
+        wireGuard.profiles.firstOrNull { it.id == wireGuard.activeProfileId }
+            ?.let { recordRecent(RecentEntry(RecentKind.WireGuard, it.id, it.name)) }
     }
 
     fun disconnectWireGuard() {
@@ -1632,6 +1685,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     statusMessage = if (connected) null else localized(R.string.hardvpn_ovpn_reconnecting),
                     sessionStartedAt = sessionStartedAt,
                 )
+                if (connected) {
+                    val openVpn = _uiState.value.openVpn
+                    openVpn.servers.firstOrNull { it.id == openVpn.activeServerId }
+                        ?.let { recordRecent(RecentEntry(RecentKind.OpenVpn, it.id, it.name)) }
+                }
             }
         }
     }
