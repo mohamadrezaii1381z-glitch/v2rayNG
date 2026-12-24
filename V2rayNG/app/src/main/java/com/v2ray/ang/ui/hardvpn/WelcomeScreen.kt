@@ -35,7 +35,6 @@ private class TermsSection(@StringRes val title: Int, @StringRes val body: Int)
 private val TERMS = listOf(
     TermsSection(R.string.hv_terms_service_title, R.string.hv_terms_service_body),
     TermsSection(R.string.hv_terms_use_title, R.string.hv_terms_use_body),
-    TermsSection(R.string.hv_terms_ads_title, R.string.hv_terms_ads_body),
     TermsSection(R.string.hv_terms_liability_title, R.string.hv_terms_liability_body),
     TermsSection(R.string.hv_terms_license_title, R.string.hv_terms_license_body),
     TermsSection(R.string.hv_terms_changes_title, R.string.hv_terms_changes_body),

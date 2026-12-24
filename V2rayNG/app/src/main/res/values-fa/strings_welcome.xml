@@ -9,12 +9,10 @@
     <string name="hv_terms_service_body">HardVPN گوشی شما را به سرور VPN‌ی که انتخاب می‌کنید وصل می‌کند. سرورهای رایگان ممکن است کند شوند، قطع شوند یا هر زمان حذف شوند و هیچ سرعت یا دسترسی دائمی تضمین نمی‌شود.</string>
     <string name="hv_terms_use_title">استفادهٔ مجاز</string>
     <string name="hv_terms_use_body">از سرورها برای حمله، اسپم، بدافزار، کلاهبرداری، محتوای کودک‌آزاری یا نقض حقوق دیگران استفاده نکنید. مسئولیت کارهایی که با این اتصال انجام می‌دهید و رعایت قوانینی که شامل شما می‌شود با خودتان است.</string>
-    <string name="hv_terms_ads_title">تبلیغات</string>
-    <string name="hv_terms_ads_body">HardVPN رایگان است و ممکن است تبلیغ نشان دهد. هر جا قانون برای تبلیغات رضایت بخواهد، جداگانه از شما پرسیده می‌شود.</string>
     <string name="hv_terms_liability_title">نبود ضمانت</string>
     <string name="hv_terms_liability_body">هیچ VPN‌ی شما را کاملاً ناشناس یا امن نمی‌کند. تا جایی که قانون اجازه می‌دهد، سرویس همان‌طور که هست و بدون ضمانت ارائه می‌شود و HardVPN مسئول خسارت ناشی از استفاده از آن یا از سرورهای دیگران نیست.</string>
     <string name="hv_terms_license_title">متن‌باز</string>
-    <string name="hv_terms_license_body">HardVPN نسخهٔ تغییریافتهٔ v2rayNG است و مجوز GPLv3 دارد. این قوانین دربارهٔ سرویس و سرورهای آن است و حقوق شما در آن مجوز را محدود نمی‌کند.</string>
+    <string name="hv_terms_license_body">HardVPN نسخهٔ تغییریافتهٔ v2rayNG است و مجوز GPLv3 دارد. این قوانین دربارهٔ سرویس و سرورهای آن است و حقوق شما در آن مجوز را محدود نمی‌کند. برای استفاده از کد برنامه یا نسخه‌ای که خودتان می‌سازید، پذیرش این قوانین لازم نیست.</string>
     <string name="hv_terms_changes_title">تغییر قوانین</string>
     <string name="hv_terms_changes_body">اگر این قوانین تغییر مهمی کند، برنامه دوباره آن‌ها را نشان می‌دهد و رضایت شما را می‌پرسد.</string>
     <string name="hv_terms_accept">قوانین استفاده را خواندم و قبول دارم.</string>
