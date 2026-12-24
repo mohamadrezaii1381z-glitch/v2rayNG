@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -69,6 +70,7 @@ fun HomeScreen(
     onPremiumClick: () -> Unit,
     onServerCardClick: () -> Unit,
     onSponsorsClick: () -> Unit,
+    onAboutClick: () -> Unit,
     onSampleTraffic: () -> Unit,
     onDestination: (HardVpnDestination) -> Unit,
     onRefreshHome: () -> Unit,
@@ -138,10 +140,10 @@ fun HomeScreen(
                 ) {
                     SelectedServerCard(state = state, onClick = onServerCardClick)
                     TrafficCard(state = state)
-                    SponsorsLink(
-                        onOpen = onSponsorsClick,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
+                    FlowRow(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        FooterLink(AppIcon.Heart, Gold, stringResource(R.string.hv_sponsors), onSponsorsClick)
+                        FooterLink(AppIcon.Info, LightBlue, stringResource(R.string.title_about), onAboutClick)
+                    }
                 }
             }
         }
@@ -410,9 +412,9 @@ private fun TrafficValue(
 }
 
 @Composable
-private fun SponsorsLink(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+private fun FooterLink(icon: AppIcon, tint: Color, label: String, onOpen: () -> Unit) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onOpen)
             .heightIn(min = 48.dp)
@@ -420,9 +422,9 @@ private fun SponsorsLink(onOpen: () -> Unit, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        DrawIcon(AppIcon.Heart, Gold, Modifier.size(17.dp))
+        DrawIcon(icon, tint, Modifier.size(17.dp))
         Text(
-            text = stringResource(R.string.hv_sponsors),
+            text = label,
             color = Color(0xFFB9C6E0),
             fontSize = 13.sp,
             maxLines = 1,

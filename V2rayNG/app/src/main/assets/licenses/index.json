@@ -1,0 +1,328 @@
+[
+  {
+    "id": "v2rayng",
+    "group": "base",
+    "name": "v2rayNG",
+    "license": "GPL-3.0",
+    "copyright": "Copyright © 2dust and the v2rayNG contributors",
+    "url": "https://github.com/2dust/v2rayNG",
+    "texts": [
+      "GPL-3.0.txt"
+    ]
+  },
+  {
+    "id": "xray",
+    "group": "engine",
+    "name": "Xray-core",
+    "license": "MPL-2.0",
+    "copyright": "Copyright © the Xray-core contributors",
+    "url": "https://github.com/XTLS/Xray-core",
+    "texts": [
+      "MPL-2.0.txt"
+    ]
+  },
+  {
+    "id": "libxraylite",
+    "group": "engine",
+    "name": "AndroidLibXrayLite",
+    "license": "LGPL-3.0",
+    "copyright": "Copyright © 2dust and contributors",
+    "url": "https://github.com/2dust/AndroidLibXrayLite",
+    "texts": [
+      "LGPL-3.0.txt",
+      "GPL-3.0.txt"
+    ]
+  },
+  {
+    "id": "xray-modules",
+    "group": "engine",
+    "name": "Go modules used by Xray",
+    "license": "MIT, BSD, Apache-2.0, MPL-2.0",
+    "copyright": "",
+    "url": "https://github.com/2dust/AndroidLibXrayLite/blob/main/go.mod",
+    "texts": [
+      "xray_go_modules_NOTICE.txt",
+      "Apache-2.0.txt",
+      "MPL-2.0.txt"
+    ]
+  },
+  {
+    "id": "awg-android",
+    "group": "engine",
+    "name": "AmneziaWG for Android",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © 2017-2023 WireGuard LLC and the AmneziaVPN contributors",
+    "url": "https://github.com/amnezia-vpn/amneziawg-android",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "awg-go",
+    "group": "engine",
+    "name": "amneziawg-go",
+    "license": "MIT, BSD-3-Clause",
+    "copyright": "",
+    "url": "https://github.com/amnezia-vpn/amneziawg-go",
+    "texts": [
+      "amneziawg_go_NOTICE.txt"
+    ]
+  },
+  {
+    "id": "awg-tools",
+    "group": "engine",
+    "name": "amneziawg-tools",
+    "license": "GPL-2.0",
+    "copyright": "Copyright © 2015-2020 Jason A. Donenfeld and the AmneziaVPN contributors",
+    "url": "https://github.com/amnezia-vpn/amneziawg-tools",
+    "texts": [
+      "GPL-2.0.txt"
+    ]
+  },
+  {
+    "id": "openvpn",
+    "group": "engine",
+    "name": "OpenVPN 3, Mbed TLS, Asio, LZ4",
+    "license": "MPL-2.0, Apache-2.0, BSL-1.0, BSD-2-Clause",
+    "copyright": "Copyright © OpenVPN Inc. and the authors named below",
+    "url": "https://github.com/OpenVPN/openvpn3",
+    "texts": [
+      "openvpn_NOTICE.txt",
+      "MPL-2.0.txt",
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "hev",
+    "group": "engine",
+    "name": "hev-socks5-tunnel",
+    "license": "MIT, BSD-3-Clause",
+    "copyright": "Copyright © 2022 hev",
+    "url": "https://github.com/heiher/hev-socks5-tunnel",
+    "texts": [
+      "hev_socks5_tunnel_NOTICE.txt"
+    ]
+  },
+  {
+    "id": "geosite",
+    "group": "data",
+    "name": "geosite.dat (v2ray-rules-dat)",
+    "license": "GPL-3.0, MIT",
+    "copyright": "Copyright © Loyalsoldier and contributors",
+    "url": "https://github.com/Loyalsoldier/v2ray-rules-dat",
+    "texts": [
+      "v2fly_domain_list_MIT.txt",
+      "GPL-3.0.txt"
+    ]
+  },
+  {
+    "id": "geoip",
+    "group": "data",
+    "name": "geoip.dat (GeoIP by Loyalsoldier)",
+    "license": "CC-BY-SA-4.0, GPL-3.0",
+    "copyright": "Copyright © Loyalsoldier and contributors\n\nThis product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com",
+    "url": "https://github.com/Loyalsoldier/geoip",
+    "texts": [
+      "CC-BY-SA-4.0.txt",
+      "GPL-3.0.txt"
+    ]
+  },
+  {
+    "id": "vazirmatn",
+    "group": "data",
+    "name": "Vazirmatn",
+    "license": "OFL-1.1",
+    "copyright": "",
+    "url": "https://github.com/rastikerdar/vazirmatn",
+    "texts": [
+      "vazirmatn_OFL.txt"
+    ]
+  },
+  {
+    "id": "montserrat",
+    "group": "data",
+    "name": "Montserrat",
+    "license": "OFL-1.1",
+    "copyright": "",
+    "url": "https://github.com/JulietaUla/Montserrat",
+    "texts": [
+      "montserrat_OFL.txt"
+    ]
+  },
+  {
+    "id": "flag-icons",
+    "group": "data",
+    "name": "flag-icons",
+    "license": "MIT",
+    "copyright": "",
+    "url": "https://github.com/lipis/flag-icons",
+    "texts": [
+      "flag-icons_MIT.txt"
+    ]
+  },
+  {
+    "id": "material-icons",
+    "group": "data",
+    "name": "Material Symbols",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © Google LLC",
+    "url": "https://github.com/google/material-design-icons",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "androidx",
+    "group": "library",
+    "name": "AndroidX and Jetpack Compose",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © The Android Open Source Project",
+    "url": "https://github.com/androidx/androidx",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "compose-multiplatform",
+    "group": "library",
+    "name": "Compose Multiplatform",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © JetBrains s.r.o. and contributors",
+    "url": "https://github.com/JetBrains/compose-multiplatform",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "kotlin",
+    "group": "library",
+    "name": "Kotlin, kotlinx.coroutines, AtomicFU, kotlinx.serialization",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © JetBrains s.r.o. and Kotlin contributors",
+    "url": "https://github.com/JetBrains/kotlin",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "okhttp",
+    "group": "library",
+    "name": "OkHttp and Okio",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © Square, Inc.",
+    "url": "https://github.com/square/okhttp",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "psl",
+    "group": "library",
+    "name": "Public Suffix List",
+    "license": "MPL-2.0",
+    "copyright": "Copyright © Mozilla Foundation and contributors",
+    "url": "https://github.com/publicsuffix/list",
+    "texts": [
+      "MPL-2.0.txt"
+    ]
+  },
+  {
+    "id": "coil",
+    "group": "library",
+    "name": "Coil",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © Coil Contributors",
+    "url": "https://github.com/coil-kt/coil",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "gson",
+    "group": "library",
+    "name": "Gson",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © Google Inc.",
+    "url": "https://github.com/google/gson",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "zxing",
+    "group": "library",
+    "name": "ZXing",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © ZXing authors",
+    "url": "https://github.com/zxing/zxing",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "reorderable",
+    "group": "library",
+    "name": "Reorderable",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © Calvin Liang",
+    "url": "https://github.com/Calvin-LL/Reorderable",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "mmkv",
+    "group": "library",
+    "name": "MMKV",
+    "license": "BSD-3-Clause and others",
+    "copyright": "Copyright © 2018 THL A29 Limited, a Tencent company",
+    "url": "https://github.com/Tencent/MMKV",
+    "texts": [
+      "mmkv_LICENSE.txt"
+    ]
+  },
+  {
+    "id": "libyuv",
+    "group": "library",
+    "name": "libyuv (in CameraX)",
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright © 2011 The LibYuv Project Authors",
+    "url": "https://chromium.googlesource.com/libyuv/libyuv/",
+    "texts": [
+      "libyuv_BSD.txt"
+    ]
+  },
+  {
+    "id": "google-java",
+    "group": "library",
+    "name": "Accompanist, Dagger, AutoValue, Error Prone and Guava annotations",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © Google LLC and the respective authors",
+    "url": "https://github.com/google",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "inject",
+    "group": "library",
+    "name": "Jakarta Inject, javax.inject, JSpecify, JetBrains Annotations",
+    "license": "Apache-2.0",
+    "copyright": "Copyright © the respective authors",
+    "url": "https://github.com/jakartaee/inject",
+    "texts": [
+      "Apache-2.0.txt"
+    ]
+  },
+  {
+    "id": "desugar",
+    "group": "library",
+    "name": "desugar_jdk_libs",
+    "license": "GPL-2.0 with Classpath Exception",
+    "copyright": "Copyright © Oracle and/or its affiliates, Google LLC and contributors",
+    "url": "https://github.com/google/desugar_jdk_libs",
+    "texts": [
+      "desugar_GPL-2.0-CE.txt"
+    ]
+  }
+]

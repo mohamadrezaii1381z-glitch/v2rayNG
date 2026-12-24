@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_about_modified">HardVPN نوسخه آلشت وابیده v2rayNG هڌ وو ز نوامبر ۲۰۲۶ آلشت وابیڌه.</string>
+    <string name="hv_about_gpl">ای برنومه نرم‌افزار آزاد وا موجوز GNU GPL نوسخه ۳ هڌ. ری ای موجوز ترین و کار گرینس، کودس نه بوینین، سی دیری کسون فشنین وو آلشتس کونین. هیچ زمانتی نڌاره.</string>
+    <string name="hv_about_independent">HardVPN یه پوروژه موستقل هڌ. پوروژه یلی ک من موجوزا اوویڌنه نه وورکلسون کرڌنه وو نه تاییدس کرڌنه.</string>
+    <string name="hv_about_upstream">پوروژه اسلی: v2rayNG</string>
+    <string name="hv_licenses_base">پایه برنومه</string>
+    <string name="hv_licenses_engines">موتورا VPN</string>
+    <string name="hv_licenses_data">داده یل، فونتا وو شکلا</string>
+    <string name="hv_licenses_libraries">کتاوخونه یل</string>
+</resources>

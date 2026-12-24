@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.hardvpn
 
+import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.v2ray.ang.enums.PermissionType
+import com.v2ray.ang.ui.AboutActivity
 import com.v2ray.ang.ui.base.HelperBaseComponentActivity
 import kotlinx.coroutines.launch
 
@@ -86,6 +88,7 @@ class HardVpnActivity : HelperBaseComponentActivity() {
             onWireGuardConnectRequest = { profileId -> requestWireGuardConnect(profileId) },
             onDisconnect = { viewModel.disconnect() },
             onOpenVpnConnectRequest = { requestOpenVpnConnect() },
+            onAboutRequest = { startActivity(Intent(this, AboutActivity::class.java)) },
         )
     }
 

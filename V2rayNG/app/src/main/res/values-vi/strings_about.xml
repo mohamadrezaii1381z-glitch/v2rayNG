@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_about_modified">HardVPN là phiên bản sửa đổi của v2rayNG, được thay đổi từ tháng 11 năm 2026.</string>
+    <string name="hv_about_gpl">Ứng dụng này là phần mềm tự do theo Giấy phép Công cộng GNU (GPL) phiên bản 3. Bạn có thể sử dụng, tìm hiểu, chia sẻ và sửa đổi theo giấy phép đó. Ứng dụng không có bảo hành.</string>
+    <string name="hv_about_independent">HardVPN là dự án độc lập. Các dự án trong danh sách giấy phép không tạo ra và không xác nhận ứng dụng này.</string>
+    <string name="hv_about_upstream">Dự án gốc: v2rayNG</string>
+    <string name="hv_licenses_base">Dựa trên</string>
+    <string name="hv_licenses_engines">Lõi VPN</string>
+    <string name="hv_licenses_data">Dữ liệu, phông chữ và hình ảnh</string>
+    <string name="hv_licenses_libraries">Thư viện</string>
+</resources>

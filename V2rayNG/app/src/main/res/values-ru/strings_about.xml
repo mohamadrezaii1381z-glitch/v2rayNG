@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_about_modified">HardVPN — изменённая версия v2rayNG. Изменения вносятся с ноября 2026 года.</string>
+    <string name="hv_about_gpl">Это свободная программа под лицензией GNU General Public License версии 3. По этой лицензии вы можете использовать, изучать, распространять и изменять её. Гарантий нет.</string>
+    <string name="hv_about_independent">HardVPN — независимый проект. Проекты из списка лицензий его не создавали и не одобряли.</string>
+    <string name="hv_about_upstream">Исходный проект: v2rayNG</string>
+    <string name="hv_licenses_base">Основа</string>
+    <string name="hv_licenses_engines">VPN-движки</string>
+    <string name="hv_licenses_data">Данные, шрифты и изображения</string>
+    <string name="hv_licenses_libraries">Библиотеки</string>
+</resources>

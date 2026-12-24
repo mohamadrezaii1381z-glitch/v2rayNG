@@ -45,6 +45,7 @@ fun HardVpnApp(
     onWireGuardConnectRequest: (String) -> Unit,
     onDisconnect: () -> Unit,
     onOpenVpnConnectRequest: () -> Unit,
+    onAboutRequest: () -> Unit,
 ) = HardVpnTheme {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -137,6 +138,7 @@ fun HardVpnApp(
                     onPremiumClick = { overlay = "premium" },
                     onServerCardClick = { overlay = "homePicker" },
                     onSponsorsClick = { overlay = "sponsors" },
+                    onAboutClick = onAboutRequest,
                     onSampleTraffic = { viewModel.sampleTraffic() },
                     onDestination = { viewModel.onDestinationSelected(it) },
                     onRefreshHome = { viewModel.refreshDomain(ConfigDomain.Home) },

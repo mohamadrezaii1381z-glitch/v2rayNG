@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_about_modified">HardVPN 是 v2rayNG 的修改版，自 2026 年 11 月起进行修改。</string>
+    <string name="hv_about_gpl">本应用是依据 GNU 通用公共许可证第 3 版发布的自由软件。您可以依据该许可证使用、研究、分享和修改本应用。本应用不提供任何担保。</string>
+    <string name="hv_about_independent">HardVPN 是独立项目。许可证列表中的项目并未制作本应用，也未为其背书。</string>
+    <string name="hv_about_upstream">原始项目：v2rayNG</string>
+    <string name="hv_licenses_base">基于</string>
+    <string name="hv_licenses_engines">VPN 引擎</string>
+    <string name="hv_licenses_data">数据、字体和图片</string>
+    <string name="hv_licenses_libraries">程序库</string>
+</resources>

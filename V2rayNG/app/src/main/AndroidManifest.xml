@@ -222,7 +222,8 @@
             android:exported="false" />
         <activity
             android:name=".ui.AboutActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:theme="@style/AppThemeHardVpn" />
         <activity
             android:name=".ui.TranslatorsActivity"
             android:exported="false" />

@@ -13,6 +13,12 @@ plugins {
     id("com.jaredsburrows.license")
 }
 
+// The report lists the Android libraries of a build; the notices the app shows are in
+// src/main/assets/licenses and are updated from it by hand, see docs/LICENSES.md.
+licenseReport {
+    copyHtmlReportToAssets = false
+}
+
 android {
     namespace = "com.v2ray.ang"
     compileSdk = 37
