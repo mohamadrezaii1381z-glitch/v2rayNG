@@ -30,7 +30,6 @@
     <string name="hv_upload">آپلود</string>
     <string name="hv_server_none">سروری انتخاب نشده</string>
     <string name="hv_server_choose">یک سرور انتخاب کنید</string>
-    <string name="hv_server_auto">انتخاب هوشمند سریع‌ترین سرور</string>
     <string name="hv_server_unknown">سرور</string>
     <string name="hv_sponsors">حامیان و پشتیبانی</string>
     <string name="hv_picker_title">انتخاب سرور</string>

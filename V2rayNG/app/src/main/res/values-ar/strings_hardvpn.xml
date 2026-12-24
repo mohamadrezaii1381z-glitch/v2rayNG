@@ -30,7 +30,6 @@
     <string name="hv_upload">رفع</string>
     <string name="hv_server_none">لم يتم اختيار خادم</string>
     <string name="hv_server_choose">اختر خادمًا</string>
-    <string name="hv_server_auto">أسرع خادم، يُختار تلقائيًا</string>
     <string name="hv_server_unknown">خادم</string>
     <string name="hv_sponsors">الرعاة والدعم</string>
     <string name="hv_picker_title">اختيار الخادم</string>

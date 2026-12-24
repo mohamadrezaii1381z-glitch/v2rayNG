@@ -31,7 +31,6 @@
     <string name="hv_upload">Upload</string>
     <string name="hv_server_none">No server selected</string>
     <string name="hv_server_choose">Choose a server</string>
-    <string name="hv_server_auto">Fastest server, picked automatically</string>
     <string name="hv_server_unknown">Server</string>
     <string name="hv_sponsors">Sponsors &amp; support</string>
     <string name="hv_picker_title">Select server</string>

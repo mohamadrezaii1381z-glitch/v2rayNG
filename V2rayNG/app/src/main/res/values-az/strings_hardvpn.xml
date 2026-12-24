@@ -30,7 +30,6 @@
     <string name="hv_upload">Göndərmə</string>
     <string name="hv_server_none">Server seçilməyib</string>
     <string name="hv_server_choose">Server seçin</string>
-    <string name="hv_server_auto">Ən sürətli server avtomatik seçilir</string>
     <string name="hv_server_unknown">Server</string>
     <string name="hv_sponsors">Sponsorlar və dəstək</string>
     <string name="hv_picker_title">Server seçimi</string>

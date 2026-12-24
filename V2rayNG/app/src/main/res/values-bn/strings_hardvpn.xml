@@ -30,7 +30,6 @@
     <string name="hv_upload">আপলোড</string>
     <string name="hv_server_none">কোনো সার্ভার বাছাই করা হয়নি</string>
     <string name="hv_server_choose">একটি সার্ভার বাছাই করুন</string>
-    <string name="hv_server_auto">দ্রুততম সার্ভার, স্বয়ংক্রিয়ভাবে বাছাই করা</string>
     <string name="hv_server_unknown">সার্ভার</string>
     <string name="hv_sponsors">স্পনসর ও সহায়তা</string>
     <string name="hv_picker_title">সার্ভার বাছাই</string>

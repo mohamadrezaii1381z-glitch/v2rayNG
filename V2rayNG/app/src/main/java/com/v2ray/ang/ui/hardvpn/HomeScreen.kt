@@ -31,6 +31,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -53,6 +55,7 @@ import kotlinx.coroutines.delay
 private const val HORIZON_RATIO = 998f / 244f
 private const val HORIZON_APEX = 57f / 244f
 private const val HORIZON_OVERSCAN = 1.22f
+private val WIDE_PAGE = 600.dp
 
 /**
  * Home screen: one decision (connect), the server it will use, and the live speed. Every
@@ -154,7 +157,9 @@ private fun ConnectOnHorizon(
     animate: Boolean,
     onClick: () -> Unit,
 ) {
-    val horizonWidth = pageWidth * HORIZON_OVERSCAN
+    // The page column is narrower than a wide window, so its Earth has to fade out at the sides.
+    val fadeSides = pageWidth >= WIDE_PAGE
+    val horizonWidth = if (fadeSides) pageWidth else pageWidth * HORIZON_OVERSCAN
     val horizonHeight = horizonWidth / HORIZON_RATIO
     val horizonTop = stageSize - 8.dp - horizonHeight * HORIZON_APEX
     val light = animateFloatAsState(
@@ -175,7 +180,8 @@ private fun ConnectOnHorizon(
                 .offset(y = horizonTop)
                 .requiredWidth(horizonWidth)
                 .aspectRatio(HORIZON_RATIO)
-                .graphicsLayer { alpha = light.value },
+                .graphicsLayer { alpha = light.value }
+                .then(if (fadeSides) Modifier.fadeSidesInto(Navy) else Modifier),
             contentScale = ContentScale.FillBounds,
         )
         ConnectButton(
@@ -187,6 +193,19 @@ private fun ConnectOnHorizon(
         ) {
             DrawIcon(AppIcon.Power, Color.White, Modifier.size(stageSize * 0.29f))
         }
+    }
+}
+
+private fun Modifier.fadeSidesInto(color: Color): Modifier = drawWithCache {
+    val brush = Brush.horizontalGradient(
+        0f to color,
+        0.22f to color.copy(alpha = 0f),
+        0.78f to color.copy(alpha = 0f),
+        1f to color,
+    )
+    onDrawWithContent {
+        drawContent()
+        drawRect(brush)
     }
 }
 
@@ -298,7 +317,7 @@ private fun SelectedServerCard(state: HardVpnUiState, onClick: () -> Unit) {
                 Text(
                     text = stringResource(
                         if (state.autoSelect && state.activeDomain == ConfigDomain.Home) {
-                            R.string.hv_server_auto
+                            R.string.hv_auto_title
                         } else {
                             R.string.hv_server_choose
                         }
@@ -376,11 +395,16 @@ private fun TrafficValue(
             DrawIcon(icon, accent, Modifier.size(18.dp))
         }
         Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(text = label, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1)
-                if (total != null) NumberText(total, Muted, 11.sp, fontWeight = FontWeight.Normal)
-            }
+            Text(
+                text = label,
+                color = Muted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             NumberText(text = value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (total != null) NumberText(total, Muted, 11.sp, fontWeight = FontWeight.Normal)
         }
     }
 }
