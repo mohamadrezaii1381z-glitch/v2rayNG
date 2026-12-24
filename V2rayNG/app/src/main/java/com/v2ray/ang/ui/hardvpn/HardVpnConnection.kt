@@ -30,14 +30,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
@@ -57,6 +60,12 @@ import kotlinx.coroutines.delay
 /** Share of the stage taken by the tappable disc; the rest is the ring and its gap. */
 private const val DISC_FRACTION = 164f / 216f
 private const val CONNECTING_SWEEP = 100f
+private const val GLOW_RADIUS_FRACTION = 0.65f
+private val DiscRim = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.30f),
+    0.35f to Color.White.copy(alpha = 0.12f),
+)
+private val FocusedRim = SolidColor(Color.White.copy(alpha = 0.9f))
 
 /** Colours of one connect control. Connected is always green, whatever the engine. */
 @Immutable
@@ -66,6 +75,8 @@ class ConnectPalette(
     val headline: Color,
     val disc: Brush,
     val connectedDisc: Brush,
+    val headlineSize: TextUnit = 22.sp,
+    val detailSize: TextUnit = 14.sp,
 )
 
 val HomeConnectPalette = ConnectPalette(
@@ -116,7 +127,7 @@ fun ConnectionStatus(
             text = connectionStatusText(phase),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             color = headlineColor,
-            fontSize = 22.sp,
+            fontSize = palette.headlineSize,
             lineHeight = 32.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -139,7 +150,7 @@ fun ConnectionStatus(
                     phase == ConnectionPhase.Connected -> Gold
                     else -> Muted
                 },
-                fontSize = 14.sp,
+                fontSize = palette.detailSize,
                 lineHeight = 21.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 3,
@@ -217,8 +228,9 @@ fun ConnectButton(
         animationSpec = tween(150, easing = FastOutSlowInEasing),
         label = "pressScale",
     )
-    val idleGlow = remember(palette) { glowBrush(palette.ringStart) }
-    val connectedGlow = remember { glowBrush(HardGreen) }
+    val glowRadius = with(LocalDensity.current) { stageSize.toPx() * GLOW_RADIUS_FRACTION }
+    val idleGlow = remember(palette, glowRadius) { glowBrush(palette.ringStart, glowRadius) }
+    val connectedGlow = remember(glowRadius) { glowBrush(HardGreen, glowRadius) }
     val idleRing = remember(palette) {
         Brush.linearGradient(listOf(palette.ringStart, palette.ringEnd))
     }
@@ -237,7 +249,6 @@ fun ConnectButton(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val on = connected.value
             val busy = connecting.value
-            val glowRadius = size.minDimension * 0.66f
             // The glow is centred on the canvas and drawn past its bounds on purpose.
             drawCircle(brush = idleGlow, radius = glowRadius, alpha = 1f - on)
             if (on > 0f) drawCircle(brush = connectedGlow, radius = glowRadius, alpha = on)
@@ -272,15 +283,18 @@ fun ConnectButton(
                     scaleY = pressScale.value
                 }
                 .clip(CircleShape)
-                .drawBehind {
+                .drawWithContent {
+                    val on = connected.value
                     drawRect(palette.disc)
-                    if (connected.value > 0f) {
-                        drawRect(palette.connectedDisc, alpha = connected.value)
-                    }
+                    if (on > 0f) drawRect(palette.connectedDisc, alpha = on)
+                    drawContent()
+                    // The same light falls on the disc and its symbol, not only around the ring.
+                    drawRect(idleGlow, alpha = 1f - on)
+                    if (on > 0f) drawRect(connectedGlow, alpha = on)
                 }
                 .border(
                     width = if (focused) 3.dp else 1.dp,
-                    color = Color.White.copy(alpha = if (focused) 0.9f else 0.14f),
+                    brush = if (focused) FocusedRim else DiscRim,
                     shape = CircleShape,
                 )
                 .clickable(
@@ -301,10 +315,12 @@ fun ConnectButton(
     }
 }
 
-private fun glowBrush(color: Color): Brush = Brush.radialGradient(
+/** The radius must be explicit: by default the light would end at the ring and stay hidden. */
+private fun glowBrush(color: Color, radius: Float): Brush = Brush.radialGradient(
     0f to color.copy(alpha = 0.27f),
-    0.55f to color.copy(alpha = 0.10f),
-    1f to Color.Transparent,
+    0.78f to color.copy(alpha = 0.08f),
+    1f to color.copy(alpha = 0f),
+    radius = radius,
 )
 
 /** Rotating the layer keeps the arc's drawing cached, so a frame costs one transform. */
@@ -344,10 +360,13 @@ fun ConnectBar(
     isActive: Boolean,
     onToggle: () -> Unit,
 ) {
+    val status = if (isActive) phase else ConnectionPhase.Disconnected
     ConnectBarLayout(
         serverName = serverName,
         countryCode = countryCode,
-        caption = connectionStatusText(if (isActive) phase else ConnectionPhase.Disconnected),
+        caption = if (serverName != null && status == ConnectionPhase.Disconnected) {
+            stringResource(R.string.hv_selected)
+        } else connectionStatusText(status),
         connected = isActive && phase == ConnectionPhase.Connected,
     ) {
         PrimaryButton(
@@ -360,6 +379,7 @@ fun ConnectBar(
                 }
             ),
             onClick = onToggle,
+            sidePadding = 24.dp,
             enabled = phase != ConnectionPhase.Disconnecting,
             outlined = phase == ConnectionPhase.Connecting ||
                     (phase == ConnectionPhase.Connected && isActive),

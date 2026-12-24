@@ -30,6 +30,7 @@
     <string name="hv_upload">上传</string>
     <string name="hv_server_none">未选择服务器</string>
     <string name="hv_server_choose">选择服务器</string>
+    <string name="hv_server_auto">自动选择最快服务器</string>
     <string name="hv_server_unknown">服务器</string>
     <string name="hv_sponsors">赞助与支持</string>
     <string name="hv_picker_title">选择服务器</string>
@@ -66,8 +67,8 @@
     <string name="hv_updated_minutes">%1$d 分钟前更新</string>
     <string name="hv_updated_hours">%1$d 小时前更新</string>
     <string name="hv_updated_days">%1$d 天前更新</string>
-    <string name="hv_wireguard_subtitle">WARP 与 AmneziaWG 配置</string>
-    <string name="hv_openvpn_subtitle">免费服务器，每日更新</string>
+    <string name="hv_wireguard_subtitle">免费 WARP，使用 AmneziaWG</string>
+    <string name="hv_openvpn_subtitle">服务器列表每日更新</string>
     <string name="hv_openvpn_empty_body">下载服务器列表即可开始。</string>
     <string name="hv_openvpn_refresh_failed">更新失败，正在显示之前的列表。</string>
     <string name="hv_ping_unknown">延迟未测试</string>
@@ -78,4 +79,8 @@
     <string name="hv_coming_soon">即将推出</string>
     <string name="hv_sponsors_empty">暂无赞助商</string>
     <string name="hv_sponsors_body">赞助商和支持链接将显示在此处。</string>
+    <string name="hv_selected">已选择</string>
+    <string name="hv_profiles">配置</string>
+    <string name="hv_sort">排序</string>
+    <string name="hv_last_update">上次更新：%1$s</string>
 </resources>

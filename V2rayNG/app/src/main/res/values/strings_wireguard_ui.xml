@@ -3,7 +3,6 @@
     <string name="wg_ui_add">Import configuration from clipboard</string>
     <string name="wg_ui_dedicated">Create a dedicated server</string>
     <string name="wg_ui_coming_soon">Dedicated servers are not available yet</string>
-    <string name="wg_ui_servers">Server list</string>
     <string name="wg_ui_sort">Toggle alphabetical sorting</string>
     <string name="wg_ui_profile_name">AmneziaWG profile</string>
     <string name="wg_ui_clipboard_empty">Copy a WireGuard or AmneziaWG configuration first</string>

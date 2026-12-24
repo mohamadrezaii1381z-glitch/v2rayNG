@@ -30,6 +30,7 @@
     <string name="hv_upload">Göndərmə</string>
     <string name="hv_server_none">Server seçilməyib</string>
     <string name="hv_server_choose">Server seçin</string>
+    <string name="hv_server_auto">Ən sürətli server seçilir</string>
     <string name="hv_server_unknown">Server</string>
     <string name="hv_sponsors">Sponsorlar və dəstək</string>
     <string name="hv_picker_title">Server seçimi</string>
@@ -66,8 +67,8 @@
     <string name="hv_updated_minutes">%1$d dəq əvvəl yenilənib</string>
     <string name="hv_updated_hours">%1$d saat əvvəl yenilənib</string>
     <string name="hv_updated_days">%1$d gün əvvəl yenilənib</string>
-    <string name="hv_wireguard_subtitle">WARP və AmneziaWG profilləri</string>
-    <string name="hv_openvpn_subtitle">Pulsuz serverlər, hər gün yenilənir</string>
+    <string name="hv_wireguard_subtitle">AmneziaWG ilə pulsuz WARP</string>
+    <string name="hv_openvpn_subtitle">Server siyahısı hər gün yenilənir</string>
     <string name="hv_openvpn_empty_body">Başlamaq üçün server siyahısını endirin.</string>
     <string name="hv_openvpn_refresh_failed">Yeniləmə alınmadı. Əvvəlki siyahı göstərilir.</string>
     <string name="hv_ping_unknown">Gecikmə yoxlanmayıb</string>
@@ -78,4 +79,8 @@
     <string name="hv_coming_soon">Tezliklə</string>
     <string name="hv_sponsors_empty">Hələ sponsor yoxdur</string>
     <string name="hv_sponsors_body">Sponsorlar və dəstək keçidləri burada görünəcək.</string>
+    <string name="hv_selected">Seçilib</string>
+    <string name="hv_profiles">Profillər</string>
+    <string name="hv_sort">Sırala</string>
+    <string name="hv_last_update">Son yeniləmə: %1$s</string>
 </resources>

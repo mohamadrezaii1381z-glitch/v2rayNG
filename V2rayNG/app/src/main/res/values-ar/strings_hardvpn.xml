@@ -30,6 +30,7 @@
     <string name="hv_upload">رفع</string>
     <string name="hv_server_none">لم يتم اختيار خادم</string>
     <string name="hv_server_choose">اختر خادمًا</string>
+    <string name="hv_server_auto">اختيار ذكي لأسرع خادم</string>
     <string name="hv_server_unknown">خادم</string>
     <string name="hv_sponsors">الرعاة والدعم</string>
     <string name="hv_picker_title">اختيار الخادم</string>
@@ -66,8 +67,8 @@
     <string name="hv_updated_minutes">حُدّث قبل %1$d د</string>
     <string name="hv_updated_hours">حُدّث قبل %1$d س</string>
     <string name="hv_updated_days">حُدّث قبل %1$d ي</string>
-    <string name="hv_wireguard_subtitle">ملفات WARP وAmneziaWG</string>
-    <string name="hv_openvpn_subtitle">خوادم مجانية تُحدَّث يوميًا</string>
+    <string name="hv_wireguard_subtitle">WARP مجاني مع AmneziaWG</string>
+    <string name="hv_openvpn_subtitle">تُحدَّث قائمة الخوادم يوميًا</string>
     <string name="hv_openvpn_empty_body">نزّل قائمة الخوادم للبدء.</string>
     <string name="hv_openvpn_refresh_failed">فشل التحديث. تُعرض القائمة السابقة.</string>
     <string name="hv_ping_unknown">لم يُختبر زمن الاستجابة</string>
@@ -78,4 +79,8 @@
     <string name="hv_coming_soon">قريبًا</string>
     <string name="hv_sponsors_empty">لا يوجد رعاة بعد</string>
     <string name="hv_sponsors_body">سيظهر الرعاة وروابط الدعم هنا.</string>
+    <string name="hv_selected">محدد</string>
+    <string name="hv_profiles">الملفات الشخصية</string>
+    <string name="hv_sort">ترتيب</string>
+    <string name="hv_last_update">آخر تحديث: %1$s</string>
 </resources>

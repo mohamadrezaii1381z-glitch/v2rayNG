@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,6 +94,9 @@ fun HomeScreen(
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val pageWidth = maxWidth
             val pageHeight = maxHeight
+            val narrow = pageWidth < 360.dp
+            // On phones the status follows the header; only taller pages push it down.
+            val topGap = ((pageHeight - 780.dp) / 2).coerceAtLeast(if (pageHeight < 620.dp) 4.dp else 14.dp)
             // Header, status, cards and gaps need about 450dp; the control takes what is left.
             val stageSize = minOf(pageHeight - 450.dp, pageWidth - 64.dp).coerceIn(148.dp, 216.dp)
             Column(
@@ -103,14 +107,14 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                HomeHeader(
-                    narrow = pageWidth < 360.dp,
-                    refreshing = state.refreshing,
-                    onPremiumClick = onPremiumClick,
-                    onRefresh = onRefreshHome,
-                )
-
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    HomeHeader(
+                        narrow = narrow,
+                        refreshing = state.refreshing,
+                        onPremiumClick = onPremiumClick,
+                        onRefresh = onRefreshHome,
+                    )
+                    Spacer(Modifier.height(topGap))
                     ConnectionStatus(
                         phase = state.phase,
                         sessionStartedAt = state.sessionStartedAt,
@@ -119,7 +123,7 @@ fun HomeScreen(
                         palette = HomeConnectPalette,
                         modifier = Modifier.padding(horizontal = 24.dp),
                     )
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(20.dp))
                     ConnectOnHorizon(
                         phase = state.phase,
                         stageSize = stageSize,
@@ -136,7 +140,7 @@ fun HomeScreen(
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    SelectedServerCard(state = state, onClick = onServerCardClick)
+                    SelectedServerCard(state = state, narrow = narrow, onClick = onServerCardClick)
                     TrafficCard(state = state)
                     SponsorsLink(
                         onOpen = onSponsorsClick,
@@ -259,7 +263,7 @@ private fun HomeHeader(
         } else {
             Row(
                 modifier = Modifier
-                    .padding(start = 4.dp, end = 2.dp)
+                    .padding(start = 8.dp, end = 2.dp)
                     .height(48.dp)
                     .padding(vertical = 2.dp)
                     .clip(ControlShape)
@@ -284,7 +288,7 @@ private fun HomeHeader(
 
 /** The server the next connection uses. Name, country and measured ping only. */
 @Composable
-private fun SelectedServerCard(state: HardVpnUiState, onClick: () -> Unit) {
+private fun SelectedServerCard(state: HardVpnUiState, narrow: Boolean, onClick: () -> Unit) {
     val hasServer = state.activeServerName.isNotBlank()
     Surface(
         onClick = onClick,
@@ -317,7 +321,7 @@ private fun SelectedServerCard(state: HardVpnUiState, onClick: () -> Unit) {
                 Text(
                     text = stringResource(
                         if (state.autoSelect && state.activeDomain == ConfigDomain.Home) {
-                            R.string.hv_auto_title
+                            if (narrow) R.string.hv_auto_title else R.string.hv_server_auto
                         } else {
                             R.string.hv_server_choose
                         }
@@ -354,7 +358,6 @@ private fun TrafficCard(state: HardVpnUiState) {
                 icon = AppIcon.Download,
                 accent = DownloadAccent,
                 value = if (state.isConnected) formatSpeed(state.downloadSpeed) else "—",
-                total = if (state.isConnected) formatBytes(state.totalDownload) else null,
                 modifier = Modifier.weight(1f),
             )
             Box(Modifier.size(width = 1.dp, height = 38.dp).background(Hairline))
@@ -363,7 +366,6 @@ private fun TrafficCard(state: HardVpnUiState) {
                 icon = AppIcon.Upload,
                 accent = UploadAccent,
                 value = if (state.isConnected) formatSpeed(state.uploadSpeed) else "—",
-                total = if (state.isConnected) formatBytes(state.totalUpload) else null,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -376,12 +378,11 @@ private fun TrafficValue(
     icon: AppIcon,
     accent: Color,
     value: String,
-    total: String?,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 16.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
@@ -389,7 +390,7 @@ private fun TrafficValue(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .background(accent.copy(alpha = 0.12f), CircleShape),
+                .background(accent.copy(alpha = 0.12f), RoundedCornerShape(11.dp)),
             contentAlignment = Alignment.Center,
         ) {
             DrawIcon(icon, accent, Modifier.size(18.dp))
@@ -404,7 +405,6 @@ private fun TrafficValue(
                 overflow = TextOverflow.Ellipsis,
             )
             NumberText(text = value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            if (total != null) NumberText(total, Muted, 11.sp, fontWeight = FontWeight.Normal)
         }
     }
 }
