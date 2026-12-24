@@ -122,7 +122,7 @@ fun ServerPickerScreen(
                 item(key = "auto-select") {
                     SmartAutoSelectRow(
                         selected = autoSelect,
-                        fastestLabel = fastest?.displayName,
+                        fastestLabel = fastest?.displayName?.takeIf { autoSelect },
                         onClick = onSelectAuto,
                     )
                 }
@@ -185,7 +185,7 @@ fun ServerPickerScreen(
                         selected = !autoSelect && server.guid == selectedGuid,
                         onClick = { onSelect(server.guid) },
                     ) {
-                        PingBadge(pingMs = server.pingMs)
+                        PingBadge(pingMs = server.pingMs, valueMinWidth = PingColumnWidth)
                     }
                 }
             }

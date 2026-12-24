@@ -30,6 +30,7 @@
     <string name="hv_upload">Отдача</string>
     <string name="hv_server_none">Сервер не выбран</string>
     <string name="hv_server_choose">Выберите сервер</string>
+    <string name="hv_server_auto">Автовыбор быстрейшего</string>
     <string name="hv_server_unknown">Сервер</string>
     <string name="hv_sponsors">Спонсоры и поддержка</string>
     <string name="hv_picker_title">Выбор сервера</string>
@@ -66,8 +67,8 @@
     <string name="hv_updated_minutes">Обновлено %1$d мин назад</string>
     <string name="hv_updated_hours">Обновлено %1$d ч назад</string>
     <string name="hv_updated_days">Обновлено %1$d дн. назад</string>
-    <string name="hv_wireguard_subtitle">Профили WARP и AmneziaWG</string>
-    <string name="hv_openvpn_subtitle">Бесплатные серверы, обновляются ежедневно</string>
+    <string name="hv_wireguard_subtitle">Бесплатный WARP с AmneziaWG</string>
+    <string name="hv_openvpn_subtitle">Список серверов обновляется каждый день</string>
     <string name="hv_openvpn_empty_body">Загрузите список серверов, чтобы начать.</string>
     <string name="hv_openvpn_refresh_failed">Обновить не удалось. Показан прежний список.</string>
     <string name="hv_ping_unknown">Задержка не проверена</string>
@@ -78,4 +79,8 @@
     <string name="hv_coming_soon">Скоро</string>
     <string name="hv_sponsors_empty">Спонсоров пока нет</string>
     <string name="hv_sponsors_body">Здесь появятся спонсоры и ссылки поддержки.</string>
+    <string name="hv_selected">Выбран</string>
+    <string name="hv_profiles">Профили</string>
+    <string name="hv_sort">Сортировка</string>
+    <string name="hv_last_update">Обновлено: %1$s</string>
 </resources>

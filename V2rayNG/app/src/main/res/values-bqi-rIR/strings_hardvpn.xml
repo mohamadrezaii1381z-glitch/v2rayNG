@@ -30,6 +30,7 @@
     <string name="hv_upload">آپلود</string>
     <string name="hv_server_none">سروری پسند نوابیڌه</string>
     <string name="hv_server_choose">ی سرور پسند کۊنین</string>
+    <string name="hv_server_auto">پسند تۊندترین سرور</string>
     <string name="hv_server_unknown">سرور</string>
     <string name="hv_sponsors">هومیارا وو پوشتیبووی</string>
     <string name="hv_picker_title">پسند سرور</string>
@@ -66,8 +67,8 @@
     <string name="hv_updated_minutes">%1$d دیقه پؽش ورۊ وابی</string>
     <string name="hv_updated_hours">%1$d ساعت پؽش ورۊ وابی</string>
     <string name="hv_updated_days">%1$d روز پؽش ورۊ وابی</string>
-    <string name="hv_wireguard_subtitle">پوروفایلا WARP وو AmneziaWG</string>
-    <string name="hv_openvpn_subtitle">سرورا رایگان، هر روز ورۊ ابۊن</string>
+    <string name="hv_wireguard_subtitle">WARP رایگان وا AmneziaWG</string>
+    <string name="hv_openvpn_subtitle">نومگه سرورا هر روز ورۊ ابۊ</string>
     <string name="hv_openvpn_empty_body">سی ره وستن، نومگه سرورا ن بگرین.</string>
     <string name="hv_openvpn_refresh_failed">ورۊ کردن شکست خرد. نومگه دیندایی نشووݩ داڌه ابۊ.</string>
     <string name="hv_ping_unknown">پینگ آزمایش نوابیڌه</string>
@@ -78,4 +79,8 @@
     <string name="hv_coming_soon">و ای زیتری</string>
     <string name="hv_sponsors_empty">هنی هومیاری نؽڌ</string>
     <string name="hv_sponsors_body">هومیارا وو لینکا پوشتیبووی ایچو نشووݩ داڌه ابۊن.</string>
+    <string name="hv_selected">پسند وابیڌه</string>
+    <string name="hv_profiles">پوروفایلا</string>
+    <string name="hv_sort">ترتیب</string>
+    <string name="hv_last_update">آخرین ورۊ کردن: %1$s</string>
 </resources>

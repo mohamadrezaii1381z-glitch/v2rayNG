@@ -31,6 +31,7 @@
     <string name="hv_upload">Upload</string>
     <string name="hv_server_none">No server selected</string>
     <string name="hv_server_choose">Choose a server</string>
+    <string name="hv_server_auto">Smart pick: fastest server</string>
     <string name="hv_server_unknown">Server</string>
     <string name="hv_sponsors">Sponsors &amp; support</string>
     <string name="hv_picker_title">Select server</string>
@@ -67,8 +68,8 @@
     <string name="hv_updated_minutes">Updated %1$d min ago</string>
     <string name="hv_updated_hours">Updated %1$d h ago</string>
     <string name="hv_updated_days">Updated %1$d d ago</string>
-    <string name="hv_wireguard_subtitle">WARP and AmneziaWG profiles</string>
-    <string name="hv_openvpn_subtitle">Free servers, updated daily</string>
+    <string name="hv_wireguard_subtitle">Free WARP with AmneziaWG</string>
+    <string name="hv_openvpn_subtitle">The server list is updated every day</string>
     <string name="hv_openvpn_empty_body">Download the server list to get started.</string>
     <string name="hv_openvpn_refresh_failed">Update failed. Showing the previous list.</string>
     <string name="hv_ping_unknown">Latency not tested</string>
@@ -79,4 +80,8 @@
     <string name="hv_coming_soon">Coming soon</string>
     <string name="hv_sponsors_empty">No sponsors yet</string>
     <string name="hv_sponsors_body">Sponsors and support links will appear here.</string>
+    <string name="hv_selected">Selected</string>
+    <string name="hv_profiles">Profiles</string>
+    <string name="hv_sort">Sort</string>
+    <string name="hv_last_update">Last update: %1$s</string>
 </resources>
