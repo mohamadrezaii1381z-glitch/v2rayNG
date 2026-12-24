@@ -51,6 +51,9 @@ licenseReport {
 android {
     namespace = "com.v2ray.ang"
     compileSdk = 37
+    // Packaging strips the native libraries with this NDK. Without a match it silently ships
+    // them with debug data, which holds the paths of the computer that built them.
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "com.v2ray.ang"
