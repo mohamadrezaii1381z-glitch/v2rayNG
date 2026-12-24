@@ -137,19 +137,8 @@ android {
     }
 
     androidResources {
-        generateLocaleConfig = true
-        localeFilters += listOf(
-            "en",
-            "zh-rCN",
-            "zh-rTW",
-            "vi",
-            "ru",
-            "fa",
-            "ar",
-            "az",
-            "bn",
-            "bqi-rIR"
-        )
+        // Persian phones get Persian, all others English. See AppLocaleManager.
+        localeFilters += listOf("en", "fa")
     }
 
     packaging {
@@ -1325,6 +1314,9 @@ dependencies {
     implementation("androidx.annotation:annotation:1.7.1")
     implementation("androidx.collection:collection:1.4.0")
 
+    // OpenVPN 3 core with its JNI layer, built from the pinned submodules by CMake.
+    implementation(project(":openvpn"))
+
     // AndroidX Core Libraries
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -1352,11 +1344,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
 
-    // QR Code: CameraX + ZXing
-    implementation(libs.camerax.core)
-    implementation(libs.camerax.camera2)
-    implementation(libs.camerax.lifecycle)
-    implementation(libs.camerax.compose)
+    // QR Code: ZXing
     implementation(libs.core) // zxing core
 
     // AndroidX Lifecycle and Architecture Components

@@ -14,9 +14,11 @@ import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.util.UUID
 
@@ -93,6 +95,8 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
     }
 
     companion object {
+        private const val DAEMON_ANSWER_TIMEOUT_MS = 3_000L
+
         /**
          * Reads the broadcast `content` extra as a String without ever
          * throwing. The same broadcast action also carries Serializable
@@ -148,13 +152,29 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
         }
     }
 
+    /** Call [prepareGeoAssets] first, off the main thread. */
     fun start() {
-        prepareGeoAssets()
         LauncherManager.startService(app)
     }
 
-    fun stop() {
-        LauncherManager.stopService(app)
+    /**
+     * Asks the daemon to stop. True when a daemon handled the request, false when none is
+     * running, null when Android did not deliver the answer in time.
+     */
+    suspend fun stop(): Boolean? = awaitDaemonAnswer { LauncherManager.stopServiceForResult(app, it) }
+
+    /**
+     * Asks the daemon for its state; it answers with a Running or NotRunning event. The result
+     * has the same meaning as in [stop], so false proves that no core is running.
+     */
+    suspend fun queryState(): Boolean? = awaitDaemonAnswer {
+        MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_REGISTER_CLIENT, "", it)
+    }
+
+    private suspend fun awaitDaemonAnswer(send: ((Boolean) -> Unit) -> Unit): Boolean? {
+        val answer = CompletableDeferred<Boolean>()
+        send { handled -> answer.complete(handled) }
+        return withTimeoutOrNull(DAEMON_ANSWER_TIMEOUT_MS) { answer.await() }
     }
 
     /**

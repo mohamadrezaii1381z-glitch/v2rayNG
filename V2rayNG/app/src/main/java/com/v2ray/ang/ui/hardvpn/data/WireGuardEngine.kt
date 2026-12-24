@@ -1,6 +1,8 @@
 package com.v2ray.ang.ui.hardvpn.data
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.SystemClock
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.channels.BufferOverflow
@@ -8,7 +10,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import org.amnezia.awg.backend.Backend
 import org.amnezia.awg.backend.GoBackend
 import org.amnezia.awg.backend.Tunnel
 import org.amnezia.awg.config.Config
@@ -28,11 +29,14 @@ import java.io.ByteArrayInputStream
  *
  * All backend calls block (handshake/DNS resolution inside the engine), so
  * callers must invoke them off the main thread.
+ *
+ * One instance serves the whole process (see [get]): the backend remembers the
+ * running tunnel in its own fields, so an instance per screen would lose sight
+ * of a tunnel that outlived the screen and report it as DOWN.
  */
-class WireGuardEngine(context: Context) {
+class WireGuardEngine private constructor(context: Context) : ExclusiveTunnel {
 
     private val appContext = context.applicationContext
-    private val backend: Backend by lazy { GoBackend(appContext) }
 
     /**
      * Backend-reported state changes, delivered from the backend's own thread.
@@ -49,7 +53,7 @@ class WireGuardEngine(context: Context) {
         extraBufferCapacity = 8,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
-    val stateChanges: SharedFlow<TunnelState> = _stateChanges.asSharedFlow()
+    override val stateChanges: SharedFlow<TunnelState> = _stateChanges.asSharedFlow()
 
     private val tunnel = object : Tunnel {
         override fun getName(): String = TUNNEL_NAME
@@ -62,6 +66,12 @@ class WireGuardEngine(context: Context) {
         }
     }
 
+    private val controller = WireGuardTunnelController(
+        tunnel = tunnel,
+        createBackend = { GoBackend(appContext) },
+        awaitServiceStopped = ::awaitBackendServiceStopped,
+    )
+
     /**
      * Validates [configText] with the genuine AmneziaWG parser.
      * @throws Exception (BadConfigException/ParseException/IOException) when invalid.
@@ -71,17 +81,21 @@ class WireGuardEngine(context: Context) {
             WireGuardBackendValidation.validate(it)
         }
 
-    /** Brings the tunnel up with [configText]; returns the resulting state as [TunnelState]. */
-    fun connect(configText: String): TunnelState {
+    /**
+     * Brings the tunnel up with [configText]; returns the resulting state as [TunnelState].
+     * When [isWanted] turns false before the start finished, the tunnel is taken down again.
+     * @throws Exception when the configuration is invalid or the backend refuses to start.
+     */
+    fun connect(configText: String, isWanted: () -> Boolean): TunnelState {
         val config = parse(configText)
-        val state = resolveState { backend.setState(tunnel, Tunnel.State.UP, config) }
+        val state = controller.connect(config, isWanted)
         LogUtil.i(AppConfig.TAG, "AmneziaWG tunnel state after connect: $state")
         return state
     }
 
     /** Brings the tunnel down; returns the resulting state as [TunnelState]. */
-    fun disconnect(): TunnelState {
-        val state = resolveState { backend.setState(tunnel, Tunnel.State.DOWN, null) }
+    override fun disconnect(): TunnelState {
+        val state = controller.disconnect()
         LogUtil.i(AppConfig.TAG, "AmneziaWG tunnel state after disconnect: $state")
         return state
     }
@@ -92,14 +106,10 @@ class WireGuardEngine(context: Context) {
      * A failed query is [TunnelState.UNKNOWN], never DOWN: callers must not
      * treat "could not ask" as "the tunnel stopped", because starting another
      * VPN engine while this tunnel might still hold the Android VPN slot
-     * would break the single-owner invariant.
+     * would break the single-owner invariant. A start or stop that is still
+     * running is UNKNOWN too. This call never blocks.
      */
-    fun state(): TunnelState = try {
-        resolveState { backend.getState(tunnel) }
-    } catch (e: Exception) {
-        LogUtil.e(AppConfig.TAG, "AmneziaWG state query failed", e)
-        TunnelState.UNKNOWN
-    }
+    override fun state(): TunnelState = controller.state()
 
     /**
      * Seconds since the last successful WireGuard handshake as reported by the
@@ -107,7 +117,7 @@ class WireGuardEngine(context: Context) {
      * to describe an already-UP tunnel honestly; never fabricated.
      */
     fun lastHandshakeSeconds(): Long = try {
-        backend.getLastHandshake(tunnel)
+        controller.read(-1L) { backend, tunnel -> backend.getLastHandshake(tunnel) }
     } catch (e: Exception) {
         -1L
     }
@@ -158,11 +168,40 @@ class WireGuardEngine(context: Context) {
      * when the tunnel is not active). Never sourced from the Xray daemon.
      */
     fun statistics(): TrafficTotals = try {
-        val stats = backend.getStatistics(tunnel)
-        TrafficTotals(rx = stats.totalRx(), tx = stats.totalTx())
+        controller.read(TrafficTotals(rx = 0L, tx = 0L)) { backend, tunnel ->
+            val stats = backend.getStatistics(tunnel)
+            TrafficTotals(rx = stats.totalRx(), tx = stats.totalTx())
+        }
     } catch (e: Exception) {
         LogUtil.e(AppConfig.TAG, "AmneziaWG statistics query failed", e)
         TrafficTotals(rx = 0L, tx = 0L)
+    }
+
+    /**
+     * Blocks until Android destroyed the engine's VpnService after a teardown.
+     *
+     * Workaround for GoBackend (amneziawg-android v3.1.20260814, all Android versions): DOWN
+     * only calls `stopSelf()`, and a start issued before `onDestroy` ran reuses the dying
+     * service, whose `onDestroy` then closes the new tunnel. Remove this once GoBackend itself
+     * waits for its service to stop.
+     *
+     * `getRunningServices` is deprecated for looking at other apps, but it still returns the
+     * caller's own services and no other API reports them. Replace it if one appears.
+     */
+    @Suppress("DEPRECATION")
+    private fun awaitBackendServiceStopped() {
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val serviceName = GoBackend.VpnService::class.java.name
+        val deadline = SystemClock.elapsedRealtime() + SERVICE_STOP_TIMEOUT_MS
+        while (manager.getRunningServices(Int.MAX_VALUE).any { it.service.className == serviceName }) {
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                LogUtil.w(AppConfig.TAG, "AmneziaWG service still running after teardown")
+                return
+            }
+            Thread.sleep(SERVICE_STOP_POLL_MS)
+        }
+        // Android drops the service record just before onDestroy reaches the main thread.
+        Thread.sleep(SERVICE_DESTROY_SETTLE_MS)
     }
 
     /** Explicit backend state; UNKNOWN blocks any other VPN engine from starting. */
@@ -171,6 +210,18 @@ class WireGuardEngine(context: Context) {
     companion object {
         /** Single fixed tunnel name (must match Tunnel.NAME_PATTERN, max 15 chars). */
         const val TUNNEL_NAME = "hardvpn"
+
+        private const val SERVICE_STOP_TIMEOUT_MS = 3_000L
+        private const val SERVICE_STOP_POLL_MS = 50L
+        private const val SERVICE_DESTROY_SETTLE_MS = 150L
+
+        @Volatile
+        private var instance: WireGuardEngine? = null
+
+        /** The process-wide engine; it must outlive every activity and ViewModel. */
+        fun get(context: Context): WireGuardEngine = instance ?: synchronized(this) {
+            instance ?: WireGuardEngine(context).also { instance = it }
+        }
 
         /** Handshake poll cadence while waiting for the first server response. */
         private const val HANDSHAKE_POLL_INTERVAL_MS = 500L

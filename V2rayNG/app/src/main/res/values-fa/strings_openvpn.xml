@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardvpn_ovpn_notification">تونل OpenVPN فعال است</string>
+    <string name="hardvpn_ovpn_select_first">ابتدا یک سرور OpenVPN انتخاب کنید</string>
+    <string name="hardvpn_ovpn_connect_failed">این سرور OpenVPN اتصال را نپذیرفت. سرور دیگری را امتحان کنید.</string>
+    <string name="hardvpn_ovpn_stopped">تونل OpenVPN متوقف شد</string>
+    <string name="hardvpn_ovpn_reconnecting">در حال اتصال دوباره…</string>
+    <string name="hardvpn_ovpn_list_updated">فهرست سرورهای OpenVPN به‌روز شد</string>
+    <string name="hardvpn_ovpn_list_failed">به‌روزرسانی انجام نشد. سرورهای قبلی OpenVPN حفظ شدند.</string>
+    <string name="hardvpn_ovpn_no_sources">هنوز سابسکریپشن OpenVPN تنظیم نشده است</string>
+</resources>

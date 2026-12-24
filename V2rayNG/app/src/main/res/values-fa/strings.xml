@@ -314,7 +314,6 @@
     <string name="title_outbound_domain_resolve_method">روش نام‌گشایی دامنهٔ خروجی (outbound)</string>
     <string name="title_mode">حالت</string>
     <string name="title_mode_help">برای اطلاعات و راهنمایی بیشتر، روی این متن کلیک کنید</string>
-    <string name="title_language">زبان</string>
     <string name="title_ui_settings">تنظیمات رابط کاربری</string>
     <string name="title_pref_ui_mode_night">تنظیمات حالت رابط کاربری</string>
     <string name="title_pref_dynamic_color">فعال‌سازی رنگ پویا</string>
@@ -361,7 +360,6 @@
     <string name="title_sort_by_test_results">مرتب‌سازی بر اساس نتایج آزمایش</string>
     <string name="title_filter_config">فیلتر کردن کانفیگ‌ها</string>
     <string name="filter_config_all">همه</string>
-    <string name="summary_scan_qrcode">برای باز کردن دوربین و اسکن، روی صفحه بزنید</string>
     <string name="title_del_duplicate_config_count">حذف %d کانفیگ تکراری</string>
     <string name="title_del_config_count">حذف %d کانفیگ</string>
     <string name="title_import_config_count">وارد کردن %d کانفیگ</string>
@@ -550,10 +548,6 @@
     <string name="acc_share_log">اشتراک‌گذاری گزارش</string>
     <string name="acc_remove">حذف عضو زنجیره پروکسی</string>
     <string name="acc_add_member">افزودن عضو زنجیره پروکسی</string>
-    <string name="acc_start_scanner">شروع اسکنر QR</string>
-    <string name="acc_stop_scanner">توقف اسکنر QR</string>
-    <string name="acc_turn_torch_on">روشن کردن چراغ‌قوه</string>
-    <string name="acc_turn_torch_off">خاموش کردن چراغ‌قوه</string>
     <string name="acc_select_image">انتخاب تصویر برای اسکن</string>
     <string name="acc_locked">این قانون هنگام وارد کردن تنظیمات از پیش تعیین‌شده حفظ می‌شود</string>
     <string name="acc_open_menu">باز کردن منوی پیمایش</string>
@@ -562,9 +556,7 @@
     <string name="acc_save">ذخیره</string>
     <string name="acc_update_subscriptions">به‌روزرسانی اشتراک‌ها</string>
     <string name="acc_per_app_proxy_information">اطلاعات پروکسی به تفکیک برنامه</string>
-    <string name="permission_camera">دوربین</string>
     <string name="permission_notification">اعلان</string>
-    <string name="permission_local_network">شبکه محلی</string>
     <string name="subscription_update_updating">در حال به‌روزرسانی اشتراک: %1$s</string>
     <string name="subscription_update_progress">در حال آزمایش %2$s: %1$s</string>
     <string name="tasker_blurb_start">شروع %1$s</string>

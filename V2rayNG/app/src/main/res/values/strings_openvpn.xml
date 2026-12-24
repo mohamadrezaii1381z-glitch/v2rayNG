@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardvpn_ovpn_name" translatable="false">OpenVPN</string>
+    <string name="hardvpn_ovpn_notification">OpenVPN tunnel is active</string>
+    <string name="hardvpn_ovpn_select_first">Select an OpenVPN server first</string>
+    <string name="hardvpn_ovpn_connect_failed">This OpenVPN server did not accept the connection. Try another one.</string>
+    <string name="hardvpn_ovpn_stopped">The OpenVPN tunnel stopped</string>
+    <string name="hardvpn_ovpn_reconnecting">Reconnecting…</string>
+    <string name="hardvpn_ovpn_list_updated">OpenVPN server list updated</string>
+    <string name="hardvpn_ovpn_list_failed">The update failed. The previous OpenVPN servers were kept.</string>
+    <string name="hardvpn_ovpn_no_sources">No OpenVPN subscription is configured yet</string>
+</resources>

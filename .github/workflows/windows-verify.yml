@@ -115,3 +115,16 @@ jobs:
       with:
         name: fdroidDebug-windows
         path: V2rayNG/app/build/outputs/apk/fdroid/debug/*.apk
+
+    # After the upload, so a failing test never withholds the APK that was built.
+    - name: Run unit tests
+      shell: pwsh
+      run: |
+        cd V2rayNG
+        .\gradlew.bat :app:testFdroidDebugUnitTest --stacktrace 2>&1 | Tee-Object -FilePath gradle-test.log
+        if ($LASTEXITCODE -ne 0) {
+          $code = $LASTEXITCODE
+          Select-String -Path gradle-test.log -Pattern 'FAILED|What went wrong|e: file' |
+            Select-Object -First 20 | ForEach-Object { Write-Host "::error::$($_.Line.Substring(0, [Math]::Min(250, $_.Line.Length)))" }
+          exit $code
+        }
