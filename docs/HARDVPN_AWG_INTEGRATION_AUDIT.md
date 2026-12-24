@@ -176,7 +176,7 @@ step passes.
 Single focused PR from `arena/9f6c3357-v2rayng` (branch-per-session
 constraint), logically ordered commits as listed in §6; merge as one PR in
 its normal merge order. Links: milestone
-`https://github.com/mohamadrezaii1381z-glitch/v2rayNG/milestone/1`,
+milestone 1 of this repository,
 PR — see the delivery message for this branch.
 ### Final corrective pass (same PR, one follow-up commit)
 Handshake policy splits on PersistentKeepalive per pinned amnezia-go `device.go` upLocked /
