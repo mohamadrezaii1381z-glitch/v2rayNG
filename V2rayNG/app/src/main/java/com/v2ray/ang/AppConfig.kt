@@ -35,6 +35,7 @@ object AppConfig {
     const val PREF_VPN_MTU = "pref_vpn_mtu"
     const val PREF_ROUTING_DOMAIN_STRATEGY = "pref_routing_domain_strategy"
     const val PREF_ROUTING_RULESET = "pref_routing_ruleset"
+    const val PREF_ROUTING_DEFAULT_MIGRATED = "pref_routing_default_ir_cn_ru_migrated"
     const val PREF_MUX_ENABLED = "pref_mux_enabled"
     const val PREF_MUX_CONCURRENCY = "pref_mux_concurrency"
     const val PREF_MUX_XUDP_CONCURRENCY = "pref_mux_xudp_concurrency"
@@ -148,6 +149,12 @@ object AppConfig {
     /** DNS server addresses. */
     const val DNS_PROXY = "https://cloudflare-dns.com/dns-query"
     const val DNS_DIRECT = "223.5.5.5"
+
+    /**
+     * The resolver of the current network, used for sites that open directly. A public resolver
+     * would learn about them, while the network sees those connections anyway.
+     */
+    const val DNS_DIRECT_SYSTEM = "localhost"
     const val DNS_VPN = "1.1.1.1"
     const val GEOSITE_PRIVATE = "geosite:private"
     const val GEOSITE_CN = "geosite:cn"
