@@ -459,14 +459,14 @@ private fun NavigationItem(
         HardVpnDestination.Home -> AppIcon.Home
         HardVpnDestination.ExploreVpn -> AppIcon.Globe
         HardVpnDestination.WireGuard -> AppIcon.Shield
-        HardVpnDestination.ImportConfig -> AppIcon.Paste
+        HardVpnDestination.OpenVpn -> AppIcon.OpenVpn
     }
     val title = stringResource(
         when (destination) {
             HardVpnDestination.Home -> R.string.hv_nav_home
             HardVpnDestination.ExploreVpn -> R.string.hv_nav_explore
             HardVpnDestination.WireGuard -> R.string.hv_nav_wireguard
-            HardVpnDestination.ImportConfig -> R.string.hv_nav_import
+            HardVpnDestination.OpenVpn -> R.string.hv_nav_openvpn
         }
     )
     val violet = destination == HardVpnDestination.WireGuard

@@ -13,7 +13,6 @@ import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.ui.hardvpn.ConfigDomain
 import com.v2ray.ang.ui.hardvpn.WgProfileUi
 import com.v2ray.ang.ui.hardvpn.DomainSnapshot
-import com.v2ray.ang.ui.hardvpn.ManualImportResult
 import com.v2ray.ang.ui.hardvpn.RefreshReport
 import com.v2ray.ang.ui.hardvpn.SafeServer
 import com.v2ray.ang.ui.hardvpn.SourceUi
@@ -154,7 +153,7 @@ class HardVpnRepository(private val app: AngApplication) {
     }
 
     /** Import Config subscription sources (names and counts only, never URLs). */
-    fun manualSources(): List<SourceUi> = loadSources(ConfigDomain.Manual)
+
 
     /**
      * Projects one stored profile into the safe display model.
@@ -361,100 +360,6 @@ class HardVpnRepository(private val app: AngApplication) {
             RefreshReport(requestedSources = 1, failedSources = 1)
         }
     }
-
-    // ------------------------------------------------------------------
-    // Manual import domain
-    // ------------------------------------------------------------------
-
-    /**
-     * Imports user-supplied configuration text into the manual bucket.
-     *
-     * Subscription links are refused here: they belong to Home VPN or ExploreVPN sources, and
-     * accepting one would silently move configurations across domains.
-     */
-    suspend fun importManualText(text: String?): ManualImportResult = withContext(Dispatchers.IO) {
-        val content = text?.trim().orEmpty()
-        if (content.isEmpty()) {
-            return@withContext ManualImportResult(
-                importedConfigs = 0,
-                importedSubscriptions = 0,
-                message = localized(R.string.hardvpn_msg_import_nothing),
-                success = false,
-            )
-        }
-        val subscriptionLine = content.lines()
-            .map { it.trim() }
-            .firstOrNull { Utils.isValidSubUrl(it) }
-        if (subscriptionLine != null) {
-            // Clipboard subscription: owned exclusively by Import Config, fetched through
-            // the existing subscription updater and displayed only inside Import Config.
-            return@withContext when (
-                val added = addSource(ConfigDomain.Manual, "Import Config", subscriptionLine)
-            ) {
-                is AddSourceResult.Added -> ManualImportResult(
-                    importedConfigs = 0,
-                    importedSubscriptions = 1,
-                    message = localized(R.string.hardvpn_msg_import_sub_added),
-                    success = true,
-                )
-
-                is AddSourceResult.Rejected -> ManualImportResult(
-                    importedConfigs = 0,
-                    importedSubscriptions = 0,
-                    message = added.reason,
-                    success = false,
-                )
-            }
-        }
-
-        val result = runCatching {
-            AngConfigManager.importBatchConfig(content, MANUAL_BUCKET, true)
-        }.getOrNull()
-        val configs = result?.first ?: 0
-        val subscriptions = result?.second ?: 0
-        if (configs <= 0) {
-            return@withContext ManualImportResult(
-                importedConfigs = 0,
-                importedSubscriptions = 0,
-                message = localized(R.string.hardvpn_msg_import_unsupported),
-                success = false,
-            )
-        }
-        ManualImportResult(
-            importedConfigs = configs,
-            importedSubscriptions = subscriptions,
-            message = localized(R.string.hardvpn_msg_import_done, configs),
-            success = true,
-        )
-    }
-
-    /** Renames a profile owned by Import Config (manual bucket or an Import subscription). */
-    fun renameManualProfile(guid: String, newName: String): Boolean {
-        val profile = MmkvManager.decodeServerConfig(guid) ?: return false
-        if (profile.subscriptionId != MANUAL_BUCKET &&
-            !sourceIds(ConfigDomain.Manual).contains(profile.subscriptionId)
-        ) return false
-        profile.remarks = newName.trim().take(64)
-        if (profile.remarks.isEmpty()) return false
-        MmkvManager.encodeServerConfig(guid, profile)
-        return true
-    }
-
-    /** Deletes a profile owned by Import Config (manual bucket or an Import subscription). */
-    fun removeManualProfile(guid: String): Boolean {
-        val profile = MmkvManager.decodeServerConfig(guid) ?: return false
-        if (profile.subscriptionId != MANUAL_BUCKET &&
-            !sourceIds(ConfigDomain.Manual).contains(profile.subscriptionId)
-        ) return false
-        MmkvManager.removeServer(guid)
-        if (selectedGuid(ConfigDomain.Manual) == guid) {
-            MmkvManager.encodeSettings(selectedKey(ConfigDomain.Manual), "")
-        }
-        return true
-    }
-
-    fun isManualProfile(guid: String): Boolean =
-        MmkvManager.decodeServerConfig(guid)?.subscriptionId == MANUAL_BUCKET
 
     // ------------------------------------------------------------------
     // Boost Security (real, verified engine setting only)

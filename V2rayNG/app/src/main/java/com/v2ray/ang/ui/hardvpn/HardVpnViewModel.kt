@@ -54,8 +54,6 @@ data class HardVpnUiState(
     val totalUpload: Long = 0L,
     val home: DomainSnapshot = DomainSnapshot(),
     val explore: DomainSnapshot = DomainSnapshot(),
-    val manualServers: List<SafeServer> = emptyList(),
-    val manualSources: List<SourceUi> = emptyList(),
     val selectedHome: String? = null,
     val selectedExplore: String? = null,
     val selectedManual: String? = null,
@@ -68,9 +66,7 @@ data class HardVpnUiState(
     val activeSourceLabel: String = "",
     val homeLoading: Boolean = false,
     val exploreLoading: Boolean = false,
-    val manualLoading: Boolean = false,
     val refreshing: Boolean = false,
-    val importing: Boolean = false,
     val pingRunning: Boolean = false,
     val banner: UiBanner? = null,
     val wireGuard: WireGuardUiState = WireGuardUiState(),
@@ -79,6 +75,10 @@ data class HardVpnUiState(
     val isConnected: Boolean get() = phase == ConnectionPhase.Connected
     val isBusy: Boolean get() = phase == ConnectionPhase.Connecting ||
             phase == ConnectionPhase.Disconnecting
+
+    /** WireGuard and OpenVPN run in this process, so Xray daemon reports do not describe them. */
+    val tracksInProcessTunnel: Boolean get() = wireGuard.activeProfileId != null ||
+            openVpn.activeServerId != null
 }
 
 /**
@@ -358,7 +358,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun onEngineRunning() {
-        val tracksWireGuard = tracksInProcessTunnel()
+        val tracksWireGuard = _uiState.value.tracksInProcessTunnel
         // Nothing new, or an answer sent before the stop that is now in progress.
         if (!tracksWireGuard && (_uiState.value.isConnected ||
                     _uiState.value.phase == ConnectionPhase.Disconnecting)
@@ -385,7 +385,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     private fun onEngineStarted() {
         engineStartUnconfirmed = false
-        if (!tracksInProcessTunnel()) {
+        if (!_uiState.value.tracksInProcessTunnel) {
             // The stop in progress is repeated until the daemon confirms it.
             if (_uiState.value.phase == ConnectionPhase.Disconnecting) return
             if (EngineStopPolicy.isCancelledStart(engineStartCancelledAt, SystemClock.elapsedRealtime())) {
@@ -414,7 +414,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // active WireGuard session that is expected and must not reset the shared
         // phase or release WireGuard ownership — only the backend's own tunnel
         // events (or a confirmed disconnect) may do that.
-        if (tracksInProcessTunnel()) return
+        if (_uiState.value.tracksInProcessTunnel) return
         engineStartCancelledAt = null
         markEngineStopped()
     }
@@ -444,7 +444,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // A daemon start failure while a WireGuard session is tracked belongs to a
         // competing Xray start attempt, not to the tunnel this UI is showing; the
         // backend's own DOWN event decides the WireGuard session's fate.
-        if (tracksInProcessTunnel()) return
+        if (_uiState.value.tracksInProcessTunnel) return
         connectTimeoutJob?.cancel()
         connectGuard.set(false)
         // Automatic selection must test again instead of returning to the same server.
@@ -483,7 +483,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     suspend fun prepareConnection(domain: ConfigDomain): Boolean {
         if (connectGuard.get() || _uiState.value.isBusy) return false
         if (_uiState.value.isConnected && _uiState.value.activeDomain == domain &&
-            !tracksInProcessTunnel()
+            !_uiState.value.tracksInProcessTunnel
         ) return false
         connectGuard.set(true)
         pendingDomain = domain
@@ -901,7 +901,6 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun refreshAll() {
         loadDomain(ConfigDomain.Home)
         loadDomain(ConfigDomain.Explore)
-        loadManual()
         refreshActiveServer()
         _uiState.value = _uiState.value.copy(
             selectedHome = repository.selectedGuid(ConfigDomain.Home),
@@ -930,42 +929,6 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 ConfigDomain.Manual -> _uiState.value
             }
         }
-    }
-
-    private fun loadManual() {
-        _uiState.value = _uiState.value.copy(manualLoading = true)
-        viewModelScope.launch {
-            val servers = repository.loadManual()
-            _uiState.value = _uiState.value.copy(
-                manualServers = servers,
-                manualSources = repository.manualSources(),
-                manualLoading = false,
-                selectedManual = repository.selectedGuid(ConfigDomain.Manual),
-            )
-        }
-    }
-
-    /** Refreshes one Import Config subscription; only Import Config data is touched. */
-    fun refreshManualSource(sourceId: String) {
-        if (_uiState.value.refreshing) return
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(refreshing = true)
-            val report = repository.refresh(ConfigDomain.Manual, sourceId)
-            _uiState.value = _uiState.value.copy(refreshing = false)
-            loadManual()
-            showBanner(
-                if (report.updatedSources > 0) localized(R.string.hardvpn_msg_import_sub_updated)
-                else localized(R.string.hardvpn_msg_refresh_failed),
-                isError = report.updatedSources == 0,
-            )
-        }
-    }
-
-    /** Deletes one Import Config subscription and only its own configurations. */
-    fun removeManualSource(sourceId: String) {
-        repository.removeSource(ConfigDomain.Manual, sourceId)
-        loadManual()
-        showBanner(localized(R.string.hardvpn_msg_import_sub_removed))
     }
 
     private fun refreshActiveServer() {
@@ -1136,52 +1099,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun pingManualServers() {
-        val guids = _uiState.value.manualServers.map { it.guid }
-        if (guids.isEmpty()) {
-            showBanner(localized(R.string.hardvpn_msg_ping_no_manual), isError = true)
-            return
-        }
-        _uiState.value = _uiState.value.copy(pingRunning = true)
-        engine.startPingBatch(HardVpnRepository.MANUAL_BUCKET, guids)
-    }
-
     fun pingSingle(domain: ConfigDomain, guid: String) {
         _uiState.value = _uiState.value.copy(pingRunning = true)
         engine.startPingBatch("", listOf(guid))
-    }
-
-    // ------------------------------------------------------------------
-    // Manual import
-    // ------------------------------------------------------------------
-
-    fun importText(text: String?) {
-        if (_uiState.value.importing) return
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(importing = true)
-            val result = repository.importManualText(text)
-            _uiState.value = _uiState.value.copy(importing = false)
-            loadManual()
-            showBanner(result.message, isError = !result.success)
-        }
-    }
-
-    fun deleteManual(guid: String) {
-        val removed = repository.removeManualProfile(guid)
-        loadManual()
-        showBanner(
-            if (removed) localized(R.string.hardvpn_msg_config_deleted) else localized(R.string.hardvpn_msg_config_not_deletable),
-            isError = !removed,
-        )
-    }
-
-    fun renameManual(guid: String, newName: String) {
-        val renamed = repository.renameManualProfile(guid, newName)
-        loadManual()
-        showBanner(
-            if (renamed) localized(R.string.hardvpn_msg_config_renamed) else localized(R.string.hardvpn_msg_name_empty),
-            isError = !renamed,
-        )
     }
 
     // ------------------------------------------------------------------
@@ -1548,16 +1468,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     // OpenVPN
     // ------------------------------------------------------------------
 
-    /** WireGuard and OpenVPN run in this process, so Xray daemon reports do not describe them. */
-    private fun tracksInProcessTunnel(): Boolean =
-        _uiState.value.wireGuard.activeProfileId != null ||
-                _uiState.value.openVpn.activeServerId != null
-
     private fun updateOpenVpn(change: (OpenVpnUiState) -> OpenVpnUiState) {
         _uiState.value = _uiState.value.copy(openVpn = change(_uiState.value.openVpn))
     }
 
-    private fun loadOpenVpn() {
+    private fun loadOpenVpn(refreshIfEmpty: Boolean = false) {
         viewModelScope.launch {
             val servers = openVpnRepository.servers()
             updateOpenVpn {
@@ -1570,6 +1485,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     loading = false,
                 )
             }
+            if (refreshIfEmpty && servers.isEmpty() && openVpnRepository.sources.isNotEmpty()) refreshOpenVpn()
         }
     }
 
@@ -1582,7 +1498,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         updateOpenVpn { it.copy(refreshing = true) }
         viewModelScope.launch {
             val updated = openVpnRepository.refresh().updatedSources > 0
-            updateOpenVpn { it.copy(refreshing = false) }
+            updateOpenVpn { it.copy(refreshing = false, refreshFailed = !updated) }
             loadOpenVpn()
             showBanner(
                 localized(
@@ -1826,7 +1742,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     fun onDestinationSelected(destination: HardVpnDestination) {
         _uiState.value = _uiState.value.copy(destination = destination)
-        if (destination == HardVpnDestination.ImportConfig) loadManual()
+        // The daily job may not have run yet on a new install, and may have run meanwhile.
+        if (destination == HardVpnDestination.OpenVpn) loadOpenVpn(refreshIfEmpty = true)
         if (destination == HardVpnDestination.WireGuard) refreshWireGuard()
     }
 

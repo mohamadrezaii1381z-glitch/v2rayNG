@@ -11,7 +11,7 @@ enum class HardVpnDestination(val title: String) {
     Home("Home"),
     ExploreVpn("ExploreVPN"),
     WireGuard("WireGuard"),
-    ImportConfig("Import Config"),
+    OpenVpn("OpenVPN"),
 }
 
 /**
@@ -87,14 +87,6 @@ data class RefreshReport(
     val nothingConfigured: Boolean get() = requestedSources == 0
 }
 
-/** Outcome of a clipboard/file/paste import into the manual domain. */
-data class ManualImportResult(
-    val importedConfigs: Int,
-    val importedSubscriptions: Int,
-    val message: String,
-    val success: Boolean,
-)
-
 /**
  * WireGuard section state. Profiles are user-imported AmneziaWG/WireGuard
  * configurations; the raw configuration text never reaches this UI state —
@@ -121,6 +113,7 @@ data class OpenVpnUiState(
     val lastUpdatedAt: Long = 0L,
     val loading: Boolean = true,
     val refreshing: Boolean = false,
+    val refreshFailed: Boolean = false,
 )
 
 /** Safe WireGuard profile projection: a name and metadata, never keys, endpoints or config text. */

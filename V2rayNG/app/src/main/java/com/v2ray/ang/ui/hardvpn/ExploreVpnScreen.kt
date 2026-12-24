@@ -66,7 +66,7 @@ fun ExploreVpnScreen(
                     countryCode = selected?.countryCode,
                     phase = state.phase,
                     isActive = state.activeDomain == ConfigDomain.Explore &&
-                            state.wireGuard.activeProfileId == null,
+                            !state.tracksInProcessTunnel,
                     onToggle = onConnectToggle,
                 )
             }
