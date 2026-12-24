@@ -30,16 +30,17 @@
     <string name="hv_upload">آپلود</string>
     <string name="hv_server_none">سروری انتخاب نشده</string>
     <string name="hv_server_choose">یک سرور انتخاب کنید</string>
+    <string name="hv_server_auto">انتخاب هوشمند سریع‌ترین سرور</string>
     <string name="hv_server_unknown">سرور</string>
     <string name="hv_sponsors">حامیان و پشتیبانی</string>
     <string name="hv_picker_title">انتخاب سرور</string>
-    <string name="hv_picker_summary">سرورها: %1$d · تست‌شده: %2$d</string>
-    <string name="hv_server_count">سرورها: %1$d</string>
+    <string name="hv_picker_summary">%1$d سرور، %2$d تست‌شده</string>
+    <string name="hv_server_count">%1$d سرور</string>
     <string name="hv_search_hint">جست‌وجوی کشور یا سرور</string>
     <string name="hv_search_results">نتیجه‌ها: %1$d</string>
     <string name="hv_all_servers">همهٔ سرورها</string>
     <string name="hv_auto_title">انتخاب هوشمند</string>
-    <string name="hv_auto_body">سریع‌ترین سرورِ تست‌شده را انتخاب می‌کند</string>
+    <string name="hv_auto_body">سریع‌ترین سرورِ تست‌شده را خودش انتخاب می‌کند</string>
     <string name="hv_auto_fastest">سریع‌ترین الان: %1$s</string>
     <string name="hv_loading_title">در حال بارگذاری سرورها</string>
     <string name="hv_loading_body">چند لحظه صبر کنید.</string>
@@ -66,8 +67,8 @@
     <string name="hv_updated_minutes">%1$d دقیقه پیش به‌روز شد</string>
     <string name="hv_updated_hours">%1$d ساعت پیش به‌روز شد</string>
     <string name="hv_updated_days">%1$d روز پیش به‌روز شد</string>
-    <string name="hv_wireguard_subtitle">پروفایل‌های WARP و AmneziaWG</string>
-    <string name="hv_openvpn_subtitle">سرورهای رایگان با به‌روزرسانی روزانه</string>
+    <string name="hv_wireguard_subtitle">WARP رایگان با AmneziaWG</string>
+    <string name="hv_openvpn_subtitle">فهرست سرورها هر روز به‌روز می‌شود</string>
     <string name="hv_openvpn_empty_body">برای شروع، فهرست سرورها را دریافت کنید.</string>
     <string name="hv_openvpn_refresh_failed">به‌روزرسانی ناموفق بود. فهرست قبلی نمایش داده می‌شود.</string>
     <string name="hv_ping_unknown">پینگ تست نشده</string>
@@ -78,4 +79,8 @@
     <string name="hv_coming_soon">به‌زودی</string>
     <string name="hv_sponsors_empty">هنوز حامی‌ای نیست</string>
     <string name="hv_sponsors_body">حامیان و لینک‌های پشتیبانی اینجا نمایش داده می‌شوند.</string>
+    <string name="hv_selected">انتخاب‌شده</string>
+    <string name="hv_profiles">پروفایل‌ها</string>
+    <string name="hv_sort">مرتب‌سازی</string>
+    <string name="hv_last_update">آخرین به‌روزرسانی: %1$s</string>
 </resources>

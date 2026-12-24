@@ -30,6 +30,7 @@
     <string name="hv_upload">Tải lên</string>
     <string name="hv_server_none">Chưa chọn máy chủ</string>
     <string name="hv_server_choose">Chọn máy chủ</string>
+    <string name="hv_server_auto">Tự chọn máy chủ nhanh nhất</string>
     <string name="hv_server_unknown">Máy chủ</string>
     <string name="hv_sponsors">Nhà tài trợ &amp; hỗ trợ</string>
     <string name="hv_picker_title">Chọn máy chủ</string>
@@ -66,8 +67,8 @@
     <string name="hv_updated_minutes">Cập nhật %1$d phút trước</string>
     <string name="hv_updated_hours">Cập nhật %1$d giờ trước</string>
     <string name="hv_updated_days">Cập nhật %1$d ngày trước</string>
-    <string name="hv_wireguard_subtitle">Hồ sơ WARP và AmneziaWG</string>
-    <string name="hv_openvpn_subtitle">Máy chủ miễn phí, cập nhật hằng ngày</string>
+    <string name="hv_wireguard_subtitle">WARP miễn phí với AmneziaWG</string>
+    <string name="hv_openvpn_subtitle">Danh sách máy chủ được cập nhật hằng ngày</string>
     <string name="hv_openvpn_empty_body">Tải danh sách máy chủ để bắt đầu.</string>
     <string name="hv_openvpn_refresh_failed">Cập nhật thất bại. Đang hiển thị danh sách cũ.</string>
     <string name="hv_ping_unknown">Chưa kiểm tra độ trễ</string>
@@ -78,4 +79,8 @@
     <string name="hv_coming_soon">Sắp ra mắt</string>
     <string name="hv_sponsors_empty">Chưa có nhà tài trợ</string>
     <string name="hv_sponsors_body">Nhà tài trợ và liên kết hỗ trợ sẽ hiển thị ở đây.</string>
+    <string name="hv_selected">Đã chọn</string>
+    <string name="hv_profiles">Hồ sơ</string>
+    <string name="hv_sort">Sắp xếp</string>
+    <string name="hv_last_update">Cập nhật lần cuối: %1$s</string>
 </resources>

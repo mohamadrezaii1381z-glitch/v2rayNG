@@ -1,13 +1,22 @@
 package com.v2ray.ang.ui.hardvpn
 
+import android.icu.text.DateFormat
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.text.SimpleDateFormat
+import android.text.format.DateFormat as AndroidDateFormat
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,11 +27,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
+import java.util.Date
 import java.util.Locale
 
 /** Safe OpenVPN row: no address, port, protocol or publisher-measured ping. */
@@ -132,6 +144,16 @@ fun OpenVpnScreen(
             return@HardVpnPage
         }
 
+        if (refreshFailed) {
+            ListBanner(stringResource(R.string.hv_openvpn_refresh_failed), AppIcon.Info, Gold, Gold)
+        } else if (lastUpdatedAt > 0L) {
+            ListBanner(
+                text = stringResource(R.string.hv_last_update, updateMoment(lastUpdatedAt, locale)),
+                icon = AppIcon.Check,
+                accent = HardGreen,
+                textColor = Color(0xFFBFF5E0),
+            )
+        }
         SearchField(
             query = query,
             onQueryChange = { query = it },
@@ -140,21 +162,8 @@ fun OpenVpnScreen(
         )
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
         ) {
-            item(key = "updated") {
-                Text(
-                    text = if (refreshFailed) {
-                        stringResource(R.string.hv_openvpn_refresh_failed)
-                    } else {
-                        lastUpdatedLabel(lastUpdatedAt)
-                    },
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    color = if (refreshFailed) Gold else Muted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-            }
             if (visible.isEmpty()) {
                 item(key = "no-results") {
                     EmptyState(
@@ -173,5 +182,49 @@ fun OpenVpnScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ListBanner(text: String, icon: AppIcon, accent: Color, textColor: Color) {
+    Row(
+        modifier = Modifier
+            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
+            .fillMaxWidth()
+            .background(accent.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        DrawIcon(icon, accent, Modifier.size(18.dp), strokeWidth = 2f)
+        Text(text = text, color = textColor, fontSize = 12.sp, lineHeight = 18.sp)
+    }
+}
+
+/** "Today, 08:30" in the app's language; older lists show their date instead. */
+@Composable
+private fun updateMoment(timestamp: Long, locale: Locale): String {
+    val context = LocalContext.current
+    return remember(timestamp, locale) {
+        // ICU has no Bakhtiari data, so its dates use Persian.
+        val textLocale = if (locale.language == "bqi") Locale.forLanguageTag("fa") else locale
+        val clock = if (AndroidDateFormat.is24HourFormat(context)) {
+            SimpleDateFormat("HH:mm", textLocale)
+        } else {
+            DateFormat.getInstanceForSkeleton("hmma", textLocale)
+        }
+        val time = clock.format(Date(timestamp))
+        val relative = RelativeDateTimeFormatter.getInstance(textLocale)
+        val day = when {
+            DateUtils.isToday(timestamp) -> RelativeDateTimeFormatter.Direction.THIS
+            DateUtils.isToday(timestamp + DateUtils.DAY_IN_MILLIS) -> RelativeDateTimeFormatter.Direction.LAST
+            else -> null
+        }
+        val date = if (day != null) {
+            relative.format(day, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
+        } else {
+            DateFormat.getInstanceForSkeleton("MMMd", textLocale).format(Date(timestamp))
+        }
+        relative.combineDateAndTime(date, time)
     }
 }
