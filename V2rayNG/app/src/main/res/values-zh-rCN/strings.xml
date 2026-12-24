@@ -304,7 +304,6 @@
     <string name="title_translators">翻译贡献者</string>
     <string name="title_tg_channel">Telegram 频道</string>
 
-    <string name="title_pref_promotion">推广</string>
 
     <string name="title_pref_auto_update_subscription">自动更新订阅</string>
     <string name="summary_pref_auto_update_subscription">在后台按一定时间间隔自动更新您的订阅。受设备影响，此功能不一定总是有效</string>
@@ -435,12 +434,6 @@
     <string name="toast_invalid_observatory_duration">时间格式无效。请使用类似 3m 或 30s 的值。</string>
     <string name="toast_invalid_observatory_sampling">采样数量无效。请使用正数。</string>
 
-    <string name="update_check_for_update">检查更新</string>
-    <string name="update_already_latest_version">目前已是最新版本</string>
-    <string name="update_new_version_found">发现新版本：%s</string>
-    <string name="update_now">立即更新</string>
-    <string name="update_check_pre_release">检查预发布版本</string>
-    <string name="update_checking_for_update">正在检查更新中…</string>
 
     <string name="title_policy_group_type">策略组类型</string>
     <string name="title_policy_group_subscription_id">来自订阅分组</string>

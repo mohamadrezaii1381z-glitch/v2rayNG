@@ -304,7 +304,6 @@
     <string name="title_translators">Переводчики</string>
     <string name="title_tg_channel">Telegram-канал</string>
 
-    <string name="title_pref_promotion">Предложения</string>
 
     <string name="title_pref_auto_update_subscription">Автоматически обновлять подписки</string>
     <string name="summary_pref_auto_update_subscription">Автоматическое обновление подписок в фоновом режиме с указанным интервалом. В зависимости от устройства эта функция может работать не всегда.</string>
@@ -441,12 +440,6 @@
     <string name="toast_invalid_observatory_duration">Недопустимая длительность. Используйте значение вроде 3m или 30s.</string>
     <string name="toast_invalid_observatory_sampling">Недопустимый размер выборки. Используйте положительное число.</string>
 
-    <string name="update_check_for_update">Проверить обновление</string>
-    <string name="update_already_latest_version">Установлена последняя версия</string>
-    <string name="update_new_version_found">Найдена новая версия: %s</string>
-    <string name="update_now">Обновить</string>
-    <string name="update_check_pre_release">Проверять предварительные версии</string>
-    <string name="update_checking_for_update">Проверка обновления…</string>
 
     <string name="title_policy_group_type">Тип политики группы</string>
     <string name="title_policy_group_subscription_id">Из группы подписки</string>

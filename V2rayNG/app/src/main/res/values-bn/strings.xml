@@ -304,7 +304,6 @@
     <string name="title_translators">অনুবাদকগণ</string>
     <string name="title_tg_channel">টেলিগ্রাম চ্যানেল</string>
 
-    <string name="title_pref_promotion">প্রচার</string>
 
     <string name="title_pref_auto_update_subscription">স্বয়ংক্রিয় আপডেট সাবস্ক্রিপশন</string>
     <string name="summary_pref_auto_update_subscription">পটভূমিতে একটি নির্দিষ্ট সময় পর পর আপনার সাবস্ক্রিপশন স্বয়ংক্রিয়ভাবে আপডেট করুন। ডিভাইসের উপর নির্ভর করে, এই বৈশিষ্ট্যটি সবসময় কাজ নাও করতে পারে</string>
@@ -437,12 +436,6 @@
     <string name="toast_invalid_observatory_duration">অবৈধ সময়কাল। 3m বা 30s-এর মতো মান ব্যবহার করুন।</string>
     <string name="toast_invalid_observatory_sampling">অবৈধ স্যাম্পলিং। একটি ধনাত্মক সংখ্যা ব্যবহার করুন।</string>
 
-    <string name="update_check_for_update">আপডেট পরীক্ষা করুন</string>
-    <string name="update_already_latest_version">ইতিমধ্যে সর্বশেষ সংস্করণ ব্যবহার করছেন</string>
-    <string name="update_new_version_found">নতুন সংস্করণ পাওয়া গেছে: %s</string>
-    <string name="update_now">এখনই আপডেট করুন</string>
-    <string name="update_check_pre_release">প্রাক্‌-রিলিজ পরীক্ষা করুন</string>
-    <string name="update_checking_for_update">আপডেট পরীক্ষা করা হচ্ছে…</string>
 
     <string name="title_policy_group_type">নীতি গ্রুপের ধরন</string>
     <string name="title_policy_group_subscription_id">সাবস্ক্রিপশন গ্রুপ থেকে</string>
