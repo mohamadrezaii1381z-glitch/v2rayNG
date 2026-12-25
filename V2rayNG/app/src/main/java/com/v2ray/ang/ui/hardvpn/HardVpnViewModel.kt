@@ -1053,7 +1053,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             if (firstAnswerAt == null && delays.values.any { it > 0L }) firstAnswerAt = waited
             if (AutoSelectPolicy.isComplete(delays.values, firstAnswerAt?.let { waited - it })) break
         }
-        engine.cancelPing()
+        // A complete batch ends by itself.
+        if (delays.size < guids.size || delays.values.any { it == 0L }) engine.cancelPing()
         loadDomain(domain)
 
         val best = candidates

@@ -30,6 +30,12 @@ class CoreTestService : Service() {
 
     // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = ConcurrentHashMap<RealPingWorkerService, String>()
+    /**
+     * Newest start seen. Stopping with it is ignored by Android when another start is on its way,
+     * which would otherwise be lost and kill the process.
+     */
+    @Volatile
+    private var lastStartId = 0
     private val cancelAction by lazy {
         val intent = Intent(this, CoreTestService::class.java).putExtra(
             "content",
@@ -83,6 +89,7 @@ class CoreTestService : Service() {
      * @return The start mode.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         NotificationHelper.startForeground(
             this,
             NotificationChannelType.CORE_TEST,
@@ -175,7 +182,7 @@ class CoreTestService : Service() {
                 onWorkerDone()
                 if (activeWorkers.isEmpty()) {
                     NotificationHelper.stopForeground(this)
-                    stopSelf()
+                    stopSelf(lastStartId)
                 }
             }
         }
@@ -185,7 +192,7 @@ class CoreTestService : Service() {
         LogUtil.i(AppConfig.TAG, "CoreTestService received cancel message, cancelling ${activeWorkers.size} active workers")
         cancelWorkers()
         NotificationHelper.stopForeground(this)
-        stopSelf()
+        stopSelf(lastStartId)
     }
 
     private fun cancelWorkers() {
