@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
+import com.v2ray.ang.dto.TrafficTotals
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.toSpeedString
@@ -38,6 +39,9 @@ object NotificationManager {
     private var lastQueryTime = 0L
     private var mBuilder: NotificationCompat.Builder? = null
     private var speedNotificationJob: Job? = null
+
+    /** Session totals at the previous speed update, null before the first one. */
+    private var lastTotals: TrafficTotals? = null
     private var mNotificationManager: NotificationManager? = null
 
     /**
@@ -49,6 +53,7 @@ object NotificationManager {
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 
         var lastZeroSpeed = false
+        lastTotals = null
 
         speedNotificationJob = CoroutineScope(Dispatchers.IO).launch {
             while (isActive) {
@@ -245,29 +250,16 @@ object NotificationManager {
         }
         val sinceLastQueryInSeconds = sinceLastQueryIn / 1000.0
 
-        var proxyUplink = 0L
-        var proxyDownlink = 0L
-        var directUplink = 0L
-        var directDownlink = 0L
-
-        CoreServiceManager.queryAllOutboundTrafficStats().forEach { stat ->
-            when {
-                stat.tag == AppConfig.TAG_DIRECT -> {
-                    when (stat.direction) {
-                        AppConfig.UPLINK -> directUplink += stat.value
-                        AppConfig.DOWNLINK -> directDownlink += stat.value
-                    }
-                }
-
-                // Accumulate stats for all proxy outbounds (including custom subscription tags)
-                stat.tag != AppConfig.TAG_BLOCKED -> {
-                    when (stat.direction) {
-                        AppConfig.UPLINK -> proxyUplink += stat.value
-                        AppConfig.DOWNLINK -> proxyDownlink += stat.value
-                    }
-                }
-            }
-        }
+        // Reading the counters resets them and the screen reads them too, so the speed comes from
+        // the shared totals instead of from this one answer.
+        CoreServiceManager.queryAllOutboundTrafficStats()
+        val totals = CoreServiceManager.trafficTotals()
+        val previous = lastTotals ?: totals
+        lastTotals = totals
+        val proxyUplink = (totals.proxyUp - previous.proxyUp).coerceAtLeast(0L)
+        val proxyDownlink = (totals.proxyDown - previous.proxyDown).coerceAtLeast(0L)
+        val directUplink = (totals.directUp - previous.directUp).coerceAtLeast(0L)
+        val directDownlink = (totals.directDown - previous.directDown).coerceAtLeast(0L)
 
         val proxyTotal = proxyUplink + proxyDownlink
         val directTotal = directUplink + directDownlink

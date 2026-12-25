@@ -13,12 +13,13 @@ object OpenVpnSources {
     ) + BuiltInSources.openVpn
 
     /**
-     * Public volunteer servers, so the section can be tried on a phone. Debug builds only: their
-     * operators keep connection logs, which release users would have to be told about first.
+     * Public volunteer servers, so the section can be tried on a phone. Debug builds and builds made
+     * with `-PtestServers` only: their operators keep connection logs, which release users would
+     * have to be told about first. The Play Store flavor ignores that property.
      */
     private val TESTING = listOf(
         OpenVpnSource("vpngate", "VPN Gate", "https://www.vpngate.net/api/iphone/"),
     )
 
-    val ALL: List<OpenVpnSource> = if (BuildConfig.DEBUG) RELEASE + TESTING else RELEASE
+    val ALL: List<OpenVpnSource> = if (BuildConfig.DEBUG || BuildConfig.TEST_SERVERS) RELEASE + TESTING else RELEASE
 }

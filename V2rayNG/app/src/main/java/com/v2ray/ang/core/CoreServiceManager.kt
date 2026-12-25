@@ -70,8 +70,8 @@ object CoreServiceManager {
 
     private const val CORE_STOP_WAIT_MS = 3_000L
 
-    /** Lives as long as the daemon: closing the core must finish after its service is gone. */
-    private val coreStopScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Lives as long as the daemon, because closing the core must finish after its service is gone. */
+    private val daemonScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var coreStopJob: Job? = null
 
     /** Tun descriptor the core was started with, null in the proxy only and root run modes. */
@@ -237,7 +237,7 @@ object CoreServiceManager {
         currentVpnInterface = null
 
         if (isRunning()) {
-            coreStopJob = coreStopScope.launch {
+            coreStopJob = daemonScope.launch {
                 try {
                     coreController.stopLoop()
                 } catch (e: Exception) {
@@ -604,13 +604,18 @@ object CoreServiceManager {
 
                 AppConfig.MSG_QUERY_TRAFFIC -> {
                     // HardVPN: reply with this session's totals, never with configuration data.
-                    if (!isRunning()) return
-                    val totals = trafficTotals()
-                    MessageHelper.sendMsg2UI(
-                        serviceControl.getService(),
-                        AppConfig.MSG_TRAFFIC_RESULT,
-                        "${totals.proxyUp},${totals.proxyDown}"
-                    )
+                    val service = serviceControl.getService()
+                    daemonScope.launch {
+                        // The totals only grow when somebody reads the core's counters.
+                        queryAllOutboundTrafficStats()
+                        if (!isRunning()) return@launch
+                        val totals = trafficTotals()
+                        MessageHelper.sendMsg2UI(
+                            service,
+                            AppConfig.MSG_TRAFFIC_RESULT,
+                            "${totals.proxyUp},${totals.proxyDown}"
+                        )
+                    }
                 }
             }
 

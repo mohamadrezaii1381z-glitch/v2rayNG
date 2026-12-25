@@ -101,10 +101,13 @@ android {
             dimension = "distribution"
             applicationIdSuffix = ".fdroid"
             buildConfigField("String", "DISTRIBUTION", "\"F-Droid\"")
+            buildConfigField("boolean", "TEST_SERVERS", project.hasProperty("testServers").toString())
         }
         create("playstore") {
             dimension = "distribution"
             buildConfigField("String", "DISTRIBUTION", "\"Play Store\"")
+            // Never configurable here: this flavor is the one that is published.
+            buildConfigField("boolean", "TEST_SERVERS", "false")
         }
     }
 
