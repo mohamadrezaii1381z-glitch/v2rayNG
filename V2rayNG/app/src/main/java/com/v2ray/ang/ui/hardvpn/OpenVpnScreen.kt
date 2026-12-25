@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,7 @@ private class LabelledServer(val row: OpenVpnServerRow, val label: String, val s
  *
  * @param isActive the running or connecting tunnel belongs to OpenVPN
  * @param lastUpdatedAt wall-clock time of the last successful download, 0 when there is none
+ * @param pings milliseconds measured by this device, by server id
  * @param refreshFailed the last download failed and [servers] is the previous list
  */
 @Composable
@@ -65,6 +67,9 @@ fun OpenVpnScreen(
     loading: Boolean,
     refreshing: Boolean,
     refreshFailed: Boolean,
+    pings: Map<String, Long>,
+    pingRunning: Boolean,
+    onPing: () -> Unit,
     onSelect: (String) -> Unit,
     onRefresh: () -> Unit,
     onConnectToggle: () -> Unit,
@@ -82,8 +87,12 @@ fun OpenVpnScreen(
             LabelledServer(row, label, searchKey("$label $country ${row.countryCode.orEmpty()}"))
         }
     }
-    val visible = remember(labelled, queryKey) {
-        if (queryKey.isEmpty()) labelled else labelled.filter { queryKey in it.searchIndex }
+    // Fastest first, but only once a test has finished: rows must not move while it runs.
+    var ranking by remember { mutableStateOf(pings) }
+    LaunchedEffect(pings, pingRunning) { if (!pingRunning) ranking = pings }
+    val visible = remember(labelled, queryKey, ranking) {
+        val matching = if (queryKey.isEmpty()) labelled else labelled.filter { queryKey in it.searchIndex }
+        if (ranking.isEmpty()) matching else matching.sortedBy { ranking[it.row.id] ?: Long.MAX_VALUE }
     }
     val selected = remember(labelled, selectedId) { labelled.firstOrNull { it.row.id == selectedId } }
 
@@ -111,6 +120,12 @@ fun OpenVpnScreen(
                     label = stringResource(R.string.hv_action_refresh),
                     enabled = !refreshing,
                     onClick = onRefresh,
+                )
+                HeaderIconButton(
+                    icon = AppIcon.Gauge,
+                    label = stringResource(R.string.hv_action_ping),
+                    enabled = !pingRunning && servers.isNotEmpty(),
+                    onClick = onPing,
                 )
             },
         )
@@ -182,6 +197,9 @@ fun OpenVpnScreen(
                         selected = server.row.id == selectedId,
                         onClick = { onSelect(server.row.id) },
                         caption = stringResource(R.string.hv_public_server),
+                        trailing = {
+                            PingBadge(pingMs = pings[server.row.id], valueMinWidth = PingColumnWidth)
+                        },
                     )
                 }
             }

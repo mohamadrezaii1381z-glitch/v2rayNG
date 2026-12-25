@@ -200,6 +200,9 @@ fun HardVpnApp(
                         refreshing = openVpn.refreshing,
                         refreshFailed = openVpn.refreshFailed,
                         onSelect = { viewModel.selectOpenVpnServer(it) },
+                        pings = openVpn.pings,
+                        pingRunning = openVpn.pingRunning,
+                        onPing = { viewModel.pingOpenVpn() },
                         onRefresh = { viewModel.refreshOpenVpn() },
                         onConnectToggle = {
                             when {

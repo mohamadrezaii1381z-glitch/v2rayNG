@@ -9,7 +9,7 @@ enum class RecentKind { Home, Explore, WireGuard, OpenVpn }
  */
 data class RecentEntry(val kind: RecentKind?, val id: String, val name: String)
 
-/** Safe projection for Home. [pingMs] is a real measurement; WireGuard and OpenVPN have none. */
+/** Safe projection for Home. [pingMs] is a real measurement, only known for Xray servers here. */
 data class HomeServer(
     val kind: RecentKind,
     val id: String,

@@ -3,6 +3,8 @@ package com.v2ray.ang.ui.hardvpn
 import android.app.Application
 import android.content.Intent
 import android.net.VpnService
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
@@ -25,6 +27,7 @@ import com.v2ray.ang.ui.hardvpn.data.TunnelResponseMonitor
 import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigSupport
 import com.v2ray.ang.ui.hardvpn.data.WireGuardEngine
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnEngine
+import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRepository
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSessionState
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnUpdateWorker
@@ -114,6 +117,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private val wireGuardEngine = WireGuardEngine.get(app)
     private val openVpnEngine = OpenVpnEngine.get(app)
     private val openVpnRepository = OpenVpnRepository(app)
+    private val openVpnLatencyProbe = OpenVpnLatencyProbe()
 
     /** Server chosen by [prepareOpenVpnConnection], consumed by [startOpenVpn]. */
     private var pendingOpenVpnServerId: String? = null
@@ -1737,6 +1741,44 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Measures every OpenVPN server from this device. Runs only on request, never by itself. */
+    fun pingOpenVpn() {
+        if (_uiState.value.openVpn.pingRunning) return
+        if (!mayMeasureOpenVpn()) {
+            showBanner(localized(R.string.hardvpn_ovpn_ping_disconnect_first), isError = true)
+            return
+        }
+        updateOpenVpn { it.copy(pingRunning = true) }
+        viewModelScope.launch {
+            val previous = _uiState.value.openVpn.pings
+            val measured = HashMap<String, Long>()
+            var publishedAt = 0L
+            openVpnLatencyProbe.measure(openVpnRepository.probeTargets(), ::mayMeasureOpenVpn).collect { (id, ms) ->
+                measured[id] = ms
+                // Answers arrive in bursts; one list update per burst keeps scrolling smooth.
+                val now = SystemClock.elapsedRealtime()
+                if (now - publishedAt >= PING_PUBLISH_INTERVAL_MS) {
+                    publishedAt = now
+                    updateOpenVpn { it.copy(pings = previous + measured) }
+                }
+            }
+            // A finished test drops the old number of a server that no longer answers.
+            val finished = mayMeasureOpenVpn()
+            updateOpenVpn { it.copy(pings = if (finished) measured else previous + measured, pingRunning = false) }
+            if (finished && measured.isEmpty()) {
+                showBanner(localized(R.string.hardvpn_ovpn_ping_no_answer), isError = true)
+            }
+        }
+    }
+
+    /** Through a tunnel the time would be that of the connected server plus the tested one. */
+    private fun mayMeasureOpenVpn(): Boolean {
+        if (_uiState.value.isBusy) return false
+        val connectivity = app.getSystemService(ConnectivityManager::class.java)
+        return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true
+    }
+
     fun selectOpenVpnServer(serverId: String) {
         openVpnRepository.selectServer(serverId)
         updateOpenVpn { it.copy(selectedServerId = serverId) }
@@ -2001,6 +2043,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     companion object {
         private const val CONNECT_TIMEOUT_MS = 30_000L
+        private const val PING_PUBLISH_INTERVAL_MS = 300L
 
         /**
          * Upper bound for a WireGuard handshake when PersistentKeepalive makes

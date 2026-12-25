@@ -8,4 +8,6 @@
     <string name="hardvpn_ovpn_list_updated">فهرست سرورهای OpenVPN به‌روز شد</string>
     <string name="hardvpn_ovpn_list_failed">به‌روزرسانی انجام نشد. سرورهای قبلی OpenVPN حفظ شدند.</string>
     <string name="hardvpn_ovpn_no_sources">هنوز سابسکریپشن OpenVPN تنظیم نشده است</string>
+    <string name="hardvpn_ovpn_ping_disconnect_first">برای پینگ واقعی از گوشی، اول اتصال را قطع کنید</string>
+    <string name="hardvpn_ovpn_ping_no_answer">هیچ سرور OpenVPN پاسخ نداد. اینترنت گوشی را بررسی کنید.</string>
 </resources>
