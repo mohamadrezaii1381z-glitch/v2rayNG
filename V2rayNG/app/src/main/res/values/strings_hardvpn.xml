@@ -10,6 +10,8 @@
     <string name="hv_status_connecting">Connecting…</string>
     <string name="hv_status_disconnecting">Disconnecting…</string>
     <string name="hv_status_error">Connection failed</string>
+    <string name="hv_hint_tap">Tap the button to connect</string>
+    <string name="hv_hint_wait">This takes a moment</string>
     <string name="hv_action_connect">Connect</string>
     <string name="hv_action_disconnect">Disconnect</string>
     <string name="hv_action_cancel">Cancel</string>

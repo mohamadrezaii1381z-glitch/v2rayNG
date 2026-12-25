@@ -37,6 +37,7 @@ import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRepository
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSessionState
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnUpdateWorker
 import com.v2ray.ang.ui.hardvpn.data.openvpn.isOpenVpnListOverdue
+import com.v2ray.ang.ui.hardvpn.data.isMissingEncryptionError
 import com.v2ray.ang.ui.hardvpn.data.toOwner
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
@@ -314,7 +315,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     // after a real handshake, and a valid idle tunnel is kept.
                     _uiState.value = _uiState.value.copy(
                         phase = ConnectionPhase.Connecting,
-                        statusMessage = localized(R.string.hardvpn_msg_wg_waiting_handshake),
+                        statusMessage = null,
                         sessionStartedAt = 0L,
                         wireGuard = _uiState.value.wireGuard.copy(activeProfileId = persisted),
                     )
@@ -567,6 +568,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private fun sanitizeEngineMessage(raw: String?): String {
         val text = raw.orEmpty().trim()
         if (text.isEmpty()) return localized(R.string.hardvpn_msg_service_start_failed)
+        if (isMissingEncryptionError(text)) return localized(R.string.hardvpn_msg_server_not_encrypted)
         val cleaned = text
             .replace(Regex("(?i)[a-z][a-z0-9+.-]*://\\S+"), " ")
             .replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b"), " ")
@@ -1689,7 +1691,6 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 // Without keepalive an idle valid tunnel never initiates: wait
                 // unbounded — Connecting until a real handshake, never torn down.
-                _uiState.value = _uiState.value.copy(statusMessage = localized(R.string.hardvpn_msg_wg_waiting_handshake))
                 watchFirstHandshake(operation)
             }
         }

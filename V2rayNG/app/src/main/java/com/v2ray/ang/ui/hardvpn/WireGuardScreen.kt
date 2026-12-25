@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +79,15 @@ fun WireGuardScreen(
     val defaultName = stringResource(R.string.wg_ui_profile_name)
     val profiles = state.wireGuard.profiles
     val busy = state.phase == ConnectionPhase.Connecting || state.phase == ConnectionPhase.Disconnecting
-    val target = profiles.firstOrNull { it.id == state.wireGuard.activeProfileId } ?: profiles.firstOrNull()
+    // Between two tunnels no profile is active; the chosen one must stay on its card meanwhile.
+    var chosenId by rememberSaveable { mutableStateOf<String?>(null) }
+    val targetId = state.wireGuard.activeProfileId ?: chosenId
+        ?: state.recents.firstOrNull { it.kind == RecentKind.WireGuard }?.id
+    val target = profiles.firstOrNull { it.id == targetId } ?: profiles.firstOrNull()
+    fun connectTo(profileId: String) {
+        chosenId = profileId
+        onConnect(profileId)
+    }
 
     fun notify(message: Int) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     fun importText(text: String) {
@@ -169,7 +178,7 @@ fun WireGuardScreen(
             offersImport -> if (canImport) importFromClipboard()
             phase == ConnectionPhase.Connecting -> onCancelConnection()
             phase == ConnectionPhase.Connected -> onDisconnect()
-            else -> target?.let { onConnect(it.id) }
+            else -> target?.let { connectTo(it.id) }
         }
     }
 
@@ -206,7 +215,7 @@ fun WireGuardScreen(
         caption = {},
     ) {
         ConnectionStatus(phase, state.sessionStartedAt, state.statusMessage.takeIf { phase == state.phase })
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         if (target != null) {
             ProfileCard(
                 name = target.name,
@@ -230,7 +239,7 @@ fun WireGuardScreen(
             PrimaryButton(
                 text = stringResource(R.string.wg_ui_import),
                 onClick = ::mainAction,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 66.dp),
                 enabled = canImport,
                 fill = WgAction,
             )
@@ -281,7 +290,7 @@ fun WireGuardScreen(
         }
         others.forEach { profile ->
             key(profile.id) {
-                WgRow(title = profile.name, enabled = true, onClick = { onConnect(profile.id) }) {
+                WgRow(title = profile.name, enabled = true, onClick = { connectTo(profile.id) }) {
                     Text(
                         text = stringResource(R.string.hv_action_connect),
                         modifier = Modifier.clearAndSetSemantics {},
