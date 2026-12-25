@@ -462,7 +462,7 @@ fun FlagMarker(
     diameter: Dp,
     onClick: () -> Unit,
 ) {
-    MarkerRing(HomeMapTheme, phase, animate, diameter, onClick) {
+    MarkerRing(HomeRing, phase, animate, diameter, onClick) {
         Box(
             Modifier.size(diameter * 0.6f).background(Color.White, CircleShape),
             contentAlignment = Alignment.Center,
@@ -472,8 +472,24 @@ fun FlagMarker(
     }
 }
 
-private val DragonDisc = Brush.verticalGradient(listOf(Color(0xFF3A1470), Color(0xFF170830)))
+private val DragonDisc = Brush.verticalGradient(listOf(Color(0xFF1C1D21), Color(0xFF060607)))
 private val MarkDisc = Brush.verticalGradient(listOf(Color(0xFF12307A), Color(0xFF081433)))
+
+/** Colours of the ring around a marker. [shade] darkens the map between ring and disc. */
+@Immutable
+private class RingTint(
+    val idle: Color,
+    val connected: Color,
+    val line: Float = 0.6f,
+    val lineWidth: Dp = 1.5.dp,
+    val shade: Float = 0f,
+)
+
+private val HomeRing = RingTint(HomeMapTheme.idle.accent, HomeMapTheme.connected.accent)
+
+/** Red until the tunnel is up, then the same green as everywhere else in the app. */
+private val DragonRing =
+    RingTint(Color(0xFFFF3040), HomeMapTheme.connected.accent, line = 1f, lineWidth = 2.dp, shade = 0.45f)
 
 /** Marker without a place: the dragon for WireGuard, the logo when the country is unknown. */
 @Composable
@@ -485,8 +501,7 @@ fun EmblemMarker(
     onClick: () -> Unit,
     label: String = connectActionText(phase),
 ) {
-    val theme = if (dragon) WireGuardMapTheme else HomeMapTheme
-    MarkerRing(theme, phase, animate, diameter, onClick, label) {
+    MarkerRing(if (dragon) DragonRing else HomeRing, phase, animate, diameter, onClick, label) {
         val disc = diameter * 0.84f
         Box(
             Modifier.size(disc).background(if (dragon) DragonDisc else MarkDisc, CircleShape),
@@ -506,7 +521,7 @@ private const val RIPPLE_REACH = 0.9f
 
 @Composable
 private fun MarkerRing(
-    theme: MapTheme,
+    tint: RingTint,
     phase: ConnectionPhase,
     animate: Boolean,
     diameter: Dp,
@@ -514,7 +529,7 @@ private fun MarkerRing(
     label: String = connectActionText(phase),
     content: @Composable () -> Unit,
 ) {
-    val accent = if (phase == ConnectionPhase.Connected) theme.connected.accent else theme.idle.accent
+    val accent = if (phase == ConnectionPhase.Connected) tint.connected else tint.idle
     // One ripple confirms a new connection; opening the page on a running one stays still.
     val ripple = remember { Animatable(1f) }
     var previous by remember { mutableStateOf(phase) }
@@ -545,8 +560,9 @@ private fun MarkerRing(
                     drawCircle(accent, radius * (1f + RIPPLE_REACH * wave), alpha = 0.45f * (1f - wave), style = Stroke(2.dp.toPx()))
                 }
                 drawCircle(accent, radius * 1.26f, alpha = 0.09f)
+                if (tint.shade > 0f) drawCircle(Color.Black, radius, alpha = tint.shade)
                 drawCircle(accent, radius, alpha = 0.15f)
-                drawCircle(accent, radius, alpha = 0.6f, style = Stroke(1.5.dp.toPx()))
+                drawCircle(accent, radius, alpha = tint.line, style = Stroke(tint.lineWidth.toPx()))
                 if (focused) drawCircle(Color.White, radius, style = Stroke(3.dp.toPx()))
             }
             .clip(CircleShape)
