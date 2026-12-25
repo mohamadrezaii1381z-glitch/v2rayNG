@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.hardvpn
 
+import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnServerUi
 import com.v2ray.ang.ui.hardvpn.data.openvpn.openVpnOrder
 
@@ -40,10 +41,30 @@ private fun RecentEntry.sameRenumbered(other: RecentEntry): Boolean =
 private fun SafeServer.toHomeServer(kind: RecentKind) = HomeServer(kind, guid, displayName, countryCode, pingMs)
 
 /**
- * The server Home describes: the one in use, whatever engine runs it, otherwise the one its
- * connect button starts.
+ * The server Home describes: the one being connected or in use, whatever engine runs it, otherwise
+ * the one its connect button starts.
  */
 fun currentHomeServer(state: HardVpnUiState): HomeServer? {
+    val attempt = state.attempt
+    when (attempt?.owner) {
+        // Automatic selection moves the selection of its section to the server it found.
+        ConnectionOwner.Home ->
+            return (state.home.servers.firstOrNull { it.guid == state.selectedHome } ?: state.home.servers.fastest())
+                ?.toHomeServer(RecentKind.Home)
+
+        ConnectionOwner.Explore ->
+            return (state.explore.servers.firstOrNull { it.guid == state.selectedExplore } ?: state.explore.servers.fastest())
+                ?.toHomeServer(RecentKind.Explore)
+
+        ConnectionOwner.WireGuard -> state.wireGuard.profiles.firstOrNull { it.id == attempt.id }
+            ?.let { return HomeServer(RecentKind.WireGuard, it.id, it.name) }
+
+        ConnectionOwner.OpenVpn ->
+            (state.openVpn.servers.firstOrNull { it.id == attempt.id } ?: bestOpenVpnServer(state.openVpn))
+                ?.let { return HomeServer(RecentKind.OpenVpn, it.id, it.name, it.countryCode) }
+
+        ConnectionOwner.Manual, ConnectionOwner.None, null -> Unit
+    }
     state.wireGuard.activeProfileId?.let { id ->
         val name = state.wireGuard.profiles.firstOrNull { it.id == id }?.name.orEmpty()
         return HomeServer(RecentKind.WireGuard, id, name)

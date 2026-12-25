@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.hardvpn
 
+import com.v2ray.ang.ui.hardvpn.data.ConnectTarget
+import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnServerUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -69,6 +71,56 @@ class RecentServersTest {
         assertEquals("e1", currentHomeServer(connected.copy(activeDomain = ConfigDomain.Explore))?.id)
         assertEquals("h1", currentHomeServer(state.copy(activeDomain = ConfigDomain.Explore))?.id)
         assertNull(currentHomeServer(HardVpnUiState()))
+    }
+
+    /** Every step between a tap and its result, with what the engines report meanwhile. */
+    private fun steps(target: ConnectTarget, before: HardVpnUiState, started: HardVpnUiState): List<HardVpnUiState> = listOf(
+        before.copy(connectRequested = true),
+        before.copy(connectRequested = true, phase = ConnectionPhase.Disconnecting),
+        state.copy(connectRequested = true, activeDomain = before.activeDomain, recents = before.recents),
+        started.copy(phase = ConnectionPhase.Connecting),
+        started.copy(phase = ConnectionPhase.Disconnecting),
+    ).map { it.copy(connectTarget = target).displayed() }
+
+    @Test
+    fun anAttemptNeverShowsAnotherServer() {
+        val explore = state.copy(activeDomain = ConfigDomain.Explore, recents = listOf(entry(RecentKind.WireGuard, "w1")))
+        val wireGuard = ConnectTarget(ConnectionOwner.WireGuard, "w1")
+        val onWireGuard = explore.copy(wireGuard = state.wireGuard.copy(activeProfileId = "w1"))
+        // The engine that ran last was Explore's: its server used to flash up here.
+        assertEquals(setOf("w1"), steps(wireGuard, explore, onWireGuard).map { currentHomeServer(it)?.id }.toSet())
+        assertEquals(
+            setOf("w1"),
+            steps(wireGuard, explore.copy(phase = ConnectionPhase.Connected), onWireGuard).map { currentHomeServer(it)?.id }.toSet(),
+        )
+        val onOpenVpn = onWireGuard.copy(
+            wireGuard = state.wireGuard,
+            openVpn = state.openVpn.copy(activeServerId = "o1"),
+        )
+        assertEquals(
+            setOf("o1"),
+            steps(ConnectTarget(ConnectionOwner.OpenVpn, "o1"), onWireGuard, onOpenVpn).map { currentHomeServer(it)?.id }.toSet(),
+        )
+        assertEquals(
+            setOf("e1"),
+            steps(ConnectTarget(ConnectionOwner.Explore, "e1"), onWireGuard, explore).map { currentHomeServer(it)?.id }.toSet(),
+        )
+        assertEquals(
+            setOf("h1"),
+            steps(ConnectTarget(ConnectionOwner.Home, "h1"), onOpenVpn, state).map { currentHomeServer(it)?.id }.toSet(),
+        )
+    }
+
+    @Test
+    fun aSettledAttemptNoLongerDecides() {
+        val target = ConnectTarget(ConnectionOwner.WireGuard, "w1")
+        assertEquals("h1", currentHomeServer(state.copy(connectTarget = target))?.id)
+        assertEquals(
+            "e1",
+            currentHomeServer(
+                state.copy(connectTarget = target, phase = ConnectionPhase.Connected, activeDomain = ConfigDomain.Explore)
+            )?.id,
+        )
     }
 
     @Test

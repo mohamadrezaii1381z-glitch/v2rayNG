@@ -100,10 +100,19 @@ data class HardVpnUiState(
     val homeChosen: Boolean = false,
     /** A connect tap was accepted and the previous tunnel is still being closed for it. */
     val connectRequested: Boolean = false,
+    /** What the newest connect tap asked for, kept until its attempt or cancellation has settled. */
+    val connectTarget: ConnectTarget? = null,
 ) {
     val isConnected: Boolean get() = phase == ConnectionPhase.Connected
     val isBusy: Boolean get() = phase == ConnectionPhase.Connecting ||
             phase == ConnectionPhase.Disconnecting
+
+    /**
+     * Target of the attempt on screen, from the tap until it is connected, failed or cancelled.
+     * The engines learn it later and forget it earlier, so until then their own ids would show
+     * the previous server for a moment.
+     */
+    val attempt: ConnectTarget? get() = connectTarget?.takeIf { connectRequested || isBusy }
 
     /**
      * The lists are only measured by themselves without a connection: a tunnel can falsify the
@@ -379,7 +388,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             // A latency test must not share the network with a connection that is starting.
             uiState.map { it.isBusy || it.connectRequested }.distinctUntilChanged().collect { busy ->
-                if (busy) cancelOpenVpnPing()
+                if (busy) {
+                    cancelOpenVpnPing()
+                } else if (_uiState.value.connectTarget != null) {
+                    // Settled: from here on the engine's own ids name the server in use.
+                    _uiState.value = _uiState.value.copy(connectTarget = null)
+                }
             }
         }
         viewModelScope.launch {
@@ -781,7 +795,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         } else if (previous?.isActive == true) {
             HardVpnConnectionCoordinator.nextOperation()
         }
-        _uiState.value = _uiState.value.copy(connectRequested = true)
+        _uiState.value = _uiState.value.copy(connectRequested = true, connectTarget = target)
         requestJob = viewModelScope.launch {
             try {
                 previous?.join()

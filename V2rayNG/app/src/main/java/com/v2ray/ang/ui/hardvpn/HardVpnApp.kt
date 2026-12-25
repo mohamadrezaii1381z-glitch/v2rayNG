@@ -27,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
 import com.v2ray.ang.ui.hardvpn.data.DonatedServers
 import com.v2ray.ang.util.Utils
 
@@ -221,7 +222,9 @@ fun HardVpnApp(
                         servers = rows,
                         selectedId = openVpn.selectedServerId,
                         phase = state.phase,
-                        isActive = ownsTunnel,
+                        isActive = state.attempt?.let {
+                            it.owner == ConnectionOwner.OpenVpn && (it.id == null || it.id == openVpn.selectedServerId)
+                        } ?: ownsTunnel,
                         lastUpdatedAt = openVpn.lastUpdatedAt,
                         loading = openVpn.loading,
                         refreshing = openVpn.refreshing,

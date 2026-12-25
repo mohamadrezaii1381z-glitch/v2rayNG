@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
+import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
 
 /**
  * ExploreVPN: a completely independent configuration domain.
@@ -76,8 +77,8 @@ fun ExploreVpnScreen(
                     serverName = selected?.displayName,
                     countryCode = selected?.countryCode,
                     phase = state.phase,
-                    isActive = state.activeDomain == ConfigDomain.Explore &&
-                            !state.tracksInProcessTunnel,
+                    isActive = state.attempt?.let { it.owner == ConnectionOwner.Explore }
+                        ?: (state.activeDomain == ConfigDomain.Explore && !state.tracksInProcessTunnel),
                     onToggle = onConnectToggle,
                 )
             }

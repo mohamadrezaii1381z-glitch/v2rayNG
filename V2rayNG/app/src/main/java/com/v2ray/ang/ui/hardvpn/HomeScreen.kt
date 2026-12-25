@@ -250,6 +250,7 @@ private fun ColumnScope.RecentServers(state: HardVpnUiState, onSelect: (HomeServ
     val recents = remember(
         state.recents, state.home, state.explore, state.wireGuard, state.openVpn,
         state.selectedHome, state.selectedExplore, state.activeDomain, state.phase,
+        state.connectTarget, state.homeChosen, state.autoSelect,
     ) { visibleRecents(state) }
     SectionLabel(
         text = stringResource(R.string.hv_recents),
@@ -350,7 +351,7 @@ private fun RecentTile(
     }
 }
 
-/** Flag of the server, or the WireGuard shield, whose profiles have no known country. */
+/** Flag of the server, or the WireGuard dragon, whose profiles have no known country. */
 @Composable
 private fun ServerSymbol(server: HomeServer?, size: Dp) {
     if (server?.kind == RecentKind.WireGuard) {

@@ -151,7 +151,12 @@ fun ConnectionStatus(phase: ConnectionPhase, sessionStartedAt: Long, message: St
  */
 @Composable
 fun SessionTimer(sessionStartedAt: Long) {
-    var elapsedSeconds by remember(sessionStartedAt) { mutableLongStateOf(-1L) }
+    // Counted from the first frame on; the placeholder must not flash before the time.
+    var elapsedSeconds by remember(sessionStartedAt) {
+        mutableLongStateOf(
+            if (sessionStartedAt <= 0L) -1L else (System.currentTimeMillis() - sessionStartedAt).coerceAtLeast(0L) / 1000L
+        )
+    }
 
     LaunchedEffect(sessionStartedAt) {
         if (sessionStartedAt <= 0L) {
