@@ -216,6 +216,7 @@ class OpenVpnRepository(
                 UrlContentRequest(
                     url = url,
                     totalTimeout = DOWNLOAD_TIMEOUT_MS,
+                    answerTimeout = ANSWER_TIMEOUT_MS,
                     httpPort = port,
                     proxyUsername = SettingsManager.getSocksUsername(),
                     proxyPassword = SettingsManager.getSocksPassword(),
@@ -256,6 +257,7 @@ class OpenVpnRepository(
     private companion object {
         const val DIRECT = 0
         const val DOWNLOAD_TIMEOUT_MS = 90_000
+        const val ANSWER_TIMEOUT_MS = 20_000
         const val KEY_ACTIVE = "hardvpn_openvpn_active"
         const val KEY_FAILURES = "hardvpn_openvpn_failures"
         const val KEY_LAST_UPDATED = "hardvpn_openvpn_last_updated"
