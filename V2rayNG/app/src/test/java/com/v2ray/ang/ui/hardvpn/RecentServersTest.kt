@@ -37,7 +37,7 @@ class RecentServersTest {
     @Test
     fun everySectionAppearsAndOnlyRealPingIsShown() {
         val recents = listOf(entry(RecentKind.WireGuard, "w1"), entry(RecentKind.OpenVpn, "o1"), entry(RecentKind.Explore, "e1"))
-        val shown = visibleRecents(state.copy(recents = recents))
+        val shown = visibleRecents(state.copy(recents = recents, homeChosen = true))
         assertEquals(listOf(RecentKind.WireGuard, RecentKind.OpenVpn, RecentKind.Explore), shown.map { it.kind })
         assertEquals(listOf(null, null, 90L), shown.map { it.pingMs })
     }
@@ -50,7 +50,7 @@ class RecentServersTest {
 
     @Test
     fun serverIsFoundByNameAfterAListUpdateChangedItsId() {
-        val shown = visibleRecents(state.copy(recents = listOf(entry(RecentKind.Home, "old", "Home 2"))))
+        val shown = visibleRecents(state.copy(recents = listOf(entry(RecentKind.Home, "old", "Home 2")), homeChosen = true))
         assertEquals("h2", shown.single().id)
     }
 
@@ -69,5 +69,56 @@ class RecentServersTest {
         assertEquals("e1", currentHomeServer(connected.copy(activeDomain = ConfigDomain.Explore))?.id)
         assertEquals("h1", currentHomeServer(state.copy(activeDomain = ConfigDomain.Explore))?.id)
         assertNull(currentHomeServer(HardVpnUiState()))
+    }
+
+    @Test
+    fun homeStartsTheLastServerThatWorkedFromAnySection() {
+        fun last(kind: RecentKind, id: String) = homeTarget(state.copy(recents = listOf(entry(kind, id), entry(RecentKind.Home, "h2"))))
+        assertEquals("w1", last(RecentKind.WireGuard, "w1")?.id)
+        assertEquals("o1", last(RecentKind.OpenVpn, "o1")?.id)
+        assertEquals("e1", last(RecentKind.Explore, "e1")?.id)
+        // It is gone: back to the Home server.
+        assertEquals("h1", last(RecentKind.WireGuard, "deleted")?.id)
+    }
+
+    @Test
+    fun aNewerChoiceInHomeGoesFirst() {
+        val recents = listOf(entry(RecentKind.WireGuard, "w1"))
+        assertEquals("h1", homeTarget(state.copy(recents = recents, homeChosen = true))?.id)
+    }
+
+    @Test
+    fun automaticSelectionTestsAgainInsteadOfRepeatingItsLastServer() {
+        assertNull(lastUsedServer(state.copy(recents = listOf(entry(RecentKind.Home, "h2")), autoSelect = true)))
+        assertEquals("w1", lastUsedServer(state.copy(recents = listOf(entry(RecentKind.WireGuard, "w1")), autoSelect = true))?.id)
+    }
+
+    @Test
+    fun theLastServerIsKnownWhileItsListStillLoads() {
+        val loading = HardVpnUiState(homeLoading = true, recents = listOf(entry(RecentKind.Home, "h1", "Home 1")))
+        assertEquals("Home 1", homeTarget(loading)?.name)
+        assertNull(homeTarget(loading.copy(homeLoading = false)))
+    }
+
+    @Test
+    fun aNewInstallUsesTheBestServerOfTheFirstSectionThatHasAny() {
+        val fresh = state.copy(selectedHome = null, selectedExplore = null)
+        assertEquals("h1", homeTarget(fresh)?.id)
+        val withoutHome = fresh.copy(home = DomainSnapshot())
+        assertEquals("e1", homeTarget(withoutHome)?.id)
+        val openVpn = OpenVpnUiState(
+            servers = listOf(OpenVpnServerUi("o1", "Japan", "JP", "Gate"), OpenVpnServerUi("o2", "Korea", "KR", "Gate")),
+            pings = mapOf("o2" to 50L),
+        )
+        assertEquals("o2", homeTarget(withoutHome.copy(explore = DomainSnapshot(), openVpn = openVpn))?.id)
+        assertEquals("w1", homeTarget(HardVpnUiState(wireGuard = state.wireGuard))?.id)
+        assertNull(homeTarget(HardVpnUiState()))
+    }
+
+    @Test
+    fun unmeasuredServersAreLeftToTheTestBeforeConnecting() {
+        val fresh = HardVpnUiState(home = DomainSnapshot(servers = listOf(server("h2", "Home 2", ConfigDomain.Home))))
+        assertNull(homeTarget(fresh))
+        assertEquals(RecentKind.Home, homeFallback(fresh))
     }
 }

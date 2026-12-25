@@ -4,9 +4,8 @@
     <string name="hardvpn_msg_wg_stopped">The WireGuard tunnel stopped</string>
     <string name="hardvpn_msg_service_start_failed">The VPN service could not start</string>
     <string name="hardvpn_msg_select_manual">Select a manual configuration first</string>
-    <string name="hardvpn_msg_select_explore">Select an ExploreVPN server first</string>
-    <string name="hardvpn_msg_auto_no_answer">No Home server answered the latency test. Add or refresh a source, then retry.</string>
-    <string name="hardvpn_msg_select_home">Select a Home server first</string>
+    <string name="hardvpn_msg_auto_no_answer">No server answered. Check your internet and try again.</string>
+    <string name="hardvpn_msg_no_servers_yet">No servers yet. Check your internet and update the list.</string>
     <string name="hardvpn_msg_previous_not_stopped">The previous connection did not stop. Try again.</string>
     <string name="hardvpn_msg_service_no_response">No response from the VPN service. Try again.</string>
     <string name="hardvpn_msg_refresh_failed">Refresh failed. Previously imported servers were kept.</string>

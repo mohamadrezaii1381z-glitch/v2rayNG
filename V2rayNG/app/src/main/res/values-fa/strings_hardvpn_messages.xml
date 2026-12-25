@@ -4,9 +4,8 @@
     <string name="hardvpn_msg_wg_stopped">تونل WireGuard قطع شد</string>
     <string name="hardvpn_msg_service_start_failed">سرویس VPN شروع نشد</string>
     <string name="hardvpn_msg_select_manual">ابتدا یک پیکربندی دستی انتخاب کنید</string>
-    <string name="hardvpn_msg_select_explore">ابتدا یک سرور ExploreVPN انتخاب کنید</string>
-    <string name="hardvpn_msg_auto_no_answer">هیچ سروری در Home به تست سرعت پاسخ نداد. یک منبع اضافه یا به‌روز کنید و دوباره تلاش کنید.</string>
-    <string name="hardvpn_msg_select_home">ابتدا یک سرور Home انتخاب کنید</string>
+    <string name="hardvpn_msg_auto_no_answer">هیچ سروری پاسخ نداد. اینترنت را بررسی کنید و دوباره بزنید.</string>
+    <string name="hardvpn_msg_no_servers_yet">هنوز سروری نیست. اینترنت را بررسی و فهرست را به‌روز کنید.</string>
     <string name="hardvpn_msg_previous_not_stopped">اتصال قبلی قطع نشد. دوباره تلاش کنید.</string>
     <string name="hardvpn_msg_service_no_response">سرویس VPN پاسخ نداد. دوباره تلاش کنید.</string>
     <string name="hardvpn_msg_refresh_failed">به‌روزرسانی انجام نشد. سرورهای قبلی حفظ شدند.</string>

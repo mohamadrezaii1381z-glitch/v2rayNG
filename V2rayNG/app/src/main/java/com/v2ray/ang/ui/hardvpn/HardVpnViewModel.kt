@@ -24,6 +24,7 @@ import com.v2ray.ang.ui.hardvpn.data.HardVpnEngine
 import com.v2ray.ang.ui.hardvpn.data.HardVpnRepository
 import com.v2ray.ang.ui.hardvpn.data.NetworkPath
 import com.v2ray.ang.ui.hardvpn.data.PingSchedule
+import com.v2ray.ang.ui.hardvpn.data.ServerListUpdateWorker
 import com.v2ray.ang.ui.hardvpn.data.ServerPingRunner
 import com.v2ray.ang.ui.hardvpn.data.SwitchPolicy
 import com.v2ray.ang.ui.hardvpn.data.TunnelResponseMonitor
@@ -93,6 +94,8 @@ data class HardVpnUiState(
     val openVpn: OpenVpnUiState = OpenVpnUiState(),
     val termsAccepted: Boolean = true,
     val recents: List<RecentEntry> = emptyList(),
+    /** The Home choice is newer than the last successful connection, so it goes first. */
+    val homeChosen: Boolean = false,
     /** A connect tap was accepted and the previous tunnel is still being closed for it. */
     val connectRequested: Boolean = false,
 ) {
@@ -205,6 +208,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     private val screenVisible = MutableStateFlow(false)
     private var pingJob: Job? = null
+    private var sourceSync: Job? = null
 
     /** Lists that were not measured since the app was opened. */
     private val listsToMeasure = mutableSetOf<ConfigDomain>()
@@ -228,11 +232,15 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         reconcileOpenVpnSession()
         loadOpenVpn()
         OpenVpnUpdateWorker.schedule(app)
-        viewModelScope.launch {
-            val changed = repository.syncBuiltInSources()
-            if (changed.isEmpty()) return@launch
-            changed.forEach { loadDomain(it) }
-            _uiState.value = _uiState.value.copy(autoSelect = repository.isAutoSelect(ConfigDomain.Home))
+        ServerListUpdateWorker.schedule(app)
+        syncSources()
+    }
+
+    /** Downloads lists that are missing or about a day old; the others are left alone. */
+    private fun syncSources() {
+        if (sourceSync?.isActive == true) return
+        sourceSync = viewModelScope.launch {
+            repository.syncSources().forEach { loadDomain(it) }
         }
     }
 
@@ -630,28 +638,23 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             HardVpnConnectionCoordinator.markPending(domain.toOwner())
         }
 
-        val chosen: SafeServer? = if (repository.isAutoSelect(domain)) {
+        val selected = if (repository.isAutoSelect(domain)) null else withContext(Dispatchers.IO) {
+            // Loading first moves a selection whose id changed with the last list update.
+            val servers = if (domain == ConfigDomain.Manual) repository.loadManual() else repository.load(domain).servers
+            val guid = repository.selectedGuid(domain)
+            servers.firstOrNull { it.guid == guid }
+        }
+        val chosen = if (selected != null || domain == ConfigDomain.Manual) selected else {
+            // Nothing selected, or that server is gone: the best one is used without asking.
             // Shown as Connecting, because testing can take seconds and must be cancellable.
             _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Connecting, statusMessage = null)
-            val resolved = resolveAutoServer(operation)
+            val resolved = resolveAutoServer(domain, operation)
             // Cancelled meanwhile: the cancellation already reset the state and the guard.
             if (!HardVpnConnectionCoordinator.isCurrent(operation)) return false
             if (resolved == null) {
                 _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Disconnected)
             }
             resolved
-        } else {
-            withContext(Dispatchers.IO) {
-                val selected = repository.selectedGuid(domain)
-                if (selected.isNullOrBlank()) {
-                    null
-                } else {
-                    repository.load(domain).servers.firstOrNull { it.guid == selected }
-                        ?: if (domain == ConfigDomain.Manual) {
-                            repository.loadManual().firstOrNull { it.guid == selected }
-                        } else null
-                }
-            }
         }
 
         if (chosen == null) {
@@ -660,11 +663,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             showBanner(
                 when {
                     domain == ConfigDomain.Manual -> localized(R.string.hardvpn_msg_select_manual)
-                    domain == ConfigDomain.Explore -> localized(R.string.hardvpn_msg_select_explore)
-                    repository.isAutoSelect(ConfigDomain.Home) ->
-                        localized(R.string.hardvpn_msg_auto_no_answer)
-
-                    else -> localized(R.string.hardvpn_msg_select_home)
+                    repository.eligibleServers(domain).isEmpty() -> localized(R.string.hardvpn_msg_no_servers_yet)
+                    else -> localized(R.string.hardvpn_msg_auto_no_answer)
                 },
                 isError = true
             )
@@ -1003,12 +1003,21 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
      * Bounded auto-select: a recent measurement first, otherwise one small real-ping batch
      * across all sources. Never pings every server and never invents a latency value.
      */
-    private suspend fun resolveAutoServer(operation: Long): SafeServer? {
-        if (AutoSelectPolicy.isFresh(repository.autoPingMeasuredAt(), System.currentTimeMillis())) {
-            repository.fastestMeasured(ConfigDomain.Home)?.let { return it }
+    private suspend fun resolveAutoServer(domain: ConfigDomain, operation: Long): SafeServer? {
+        // On a fresh install the first list may still be on its way.
+        var listWait = 0L
+        while (sourceSync?.isActive == true && listWait < FIRST_LIST_TIMEOUT_MS &&
+            HardVpnConnectionCoordinator.isCurrent(operation) && repository.eligibleServers(domain).isEmpty()
+        ) {
+            delay(FIRST_LIST_POLL_MS)
+            listWait += FIRST_LIST_POLL_MS
+        }
+        val measuredAt = if (domain == ConfigDomain.Home) repository.autoPingMeasuredAt() else repository.listMeasuredAt(domain)
+        if (AutoSelectPolicy.isFresh(measuredAt, System.currentTimeMillis())) {
+            repository.fastestMeasured(domain)?.let { return it }
         }
         val candidates = AutoSelectPolicy.pickCandidates(
-            repository.eligibleServers(ConfigDomain.Home), MAX_AUTO_PING_SERVERS
+            repository.eligibleServers(domain), MAX_AUTO_PING_SERVERS
         )
         if (candidates.isEmpty()) return null
 
@@ -1027,13 +1036,13 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             if (AutoSelectPolicy.isComplete(delays.values, firstAnswerAt?.let { waited - it })) break
         }
         engine.cancelPing()
-        loadDomain(ConfigDomain.Home)
+        loadDomain(domain)
 
         val best = candidates
             .filter { (delays[it.guid] ?: 0L) > 0L }
             .minByOrNull { delays.getValue(it.guid) }
             ?: return null
-        repository.setAutoPingMeasuredAt(System.currentTimeMillis())
+        if (domain == ConfigDomain.Home) repository.setAutoPingMeasuredAt(System.currentTimeMillis())
         return best.copy(pingMs = delays.getValue(best.guid))
     }
 
@@ -1131,6 +1140,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             autoSelect = repository.isAutoSelect(ConfigDomain.Home),
             activeDomain = repository.activeDomain(),
             recents = repository.recentServers(),
+            homeChosen = repository.isHomeChosen(),
         )
         if (!initialized) {
             initialized = true
@@ -1147,8 +1157,16 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val snapshot = repository.load(domain)
             _uiState.value = when (domain) {
-                ConfigDomain.Home -> _uiState.value.copy(home = snapshot, homeLoading = false)
-                ConfigDomain.Explore -> _uiState.value.copy(explore = snapshot, exploreLoading = false)
+                ConfigDomain.Home -> _uiState.value.copy(
+                    home = snapshot,
+                    selectedHome = repository.selectedGuid(domain),
+                    homeLoading = false,
+                )
+                ConfigDomain.Explore -> _uiState.value.copy(
+                    explore = snapshot,
+                    selectedExplore = repository.selectedGuid(domain),
+                    exploreLoading = false,
+                )
                 ConfigDomain.Manual -> _uiState.value
             }
         }
@@ -1208,16 +1226,24 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun recordRecent(entry: RecentEntry) {
+        setHomeChosen(false)
         val updated = addRecent(_uiState.value.recents, entry)
         if (updated == _uiState.value.recents) return
         repository.storeRecentServers(updated)
         _uiState.value = _uiState.value.copy(recents = updated)
     }
 
+    private fun setHomeChosen(chosen: Boolean) {
+        if (_uiState.value.homeChosen == chosen) return
+        repository.setHomeChosen(chosen)
+        _uiState.value = _uiState.value.copy(homeChosen = chosen)
+    }
+
     private fun applySelection(domain: ConfigDomain, guid: String) {
         repository.selectServer(guid, domain)
         if (domain == ConfigDomain.Home) {
             repository.setAutoSelect(false)
+            setHomeChosen(true)
         }
         _uiState.value = _uiState.value.copy(
             selectedHome = repository.selectedGuid(ConfigDomain.Home),
@@ -1235,6 +1261,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectAutoMode() {
         repository.setAutoSelect(true)
+        setHomeChosen(true)
         _uiState.value = _uiState.value.copy(autoSelect = true)
         refreshActiveServer()
     }
@@ -1352,7 +1379,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     /** Reported by the screen; a configuration change does not count as leaving. */
     fun onScreenVisible(visible: Boolean) {
-        if (visible && !screenVisible.value) listsToMeasure += MEASURED_LISTS
+        if (visible && !screenVisible.value) {
+            listsToMeasure += MEASURED_LISTS
+            // The daily update runs in another process, so its result is read here.
+            MEASURED_LISTS.forEach(::loadDomain)
+            syncSources()
+        }
         screenVisible.value = visible
         if (!visible) stopPing()
     }
@@ -1956,7 +1988,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     /** Pre-connect gate for OpenVPN with the same rules as [prepareWireGuardConnection]. */
     private suspend fun prepareOpenVpnConnection(): Boolean {
+        // A daily list can lose the selected server; the best one left takes its place.
         val serverId = _uiState.value.openVpn.selectedServerId
+            ?.takeIf { openVpnRepository.config(it) != null }
+            ?: bestOpenVpnServer(_uiState.value.openVpn)?.id
         if (serverId == null) {
             showBanner(localized(R.string.hardvpn_ovpn_select_first), isError = true)
             return false
@@ -1993,6 +2028,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // A confirmed stop released both; this request still needs them.
         connectGuard.set(true)
         HardVpnConnectionCoordinator.markPending(ConnectionOwner.OpenVpn)
+        openVpnRepository.selectServer(serverId)
+        updateOpenVpn { it.copy(selectedServerId = serverId) }
         pendingOpenVpnServerId = serverId
         return true
     }
@@ -2206,6 +2243,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     companion object {
+        /** How long a connect tap waits for the very first server list. */
+        private const val FIRST_LIST_TIMEOUT_MS = 15_000L
+        private const val FIRST_LIST_POLL_MS = 250L
         private val MEASURED_LISTS = listOf(ConfigDomain.Home, ConfigDomain.Explore)
 
         private const val CONNECT_TIMEOUT_MS = 30_000L

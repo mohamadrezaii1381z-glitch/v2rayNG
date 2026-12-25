@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.hardvpn
 
+import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnServerUi
+
 /** Section a recently connected server belongs to; it decides which engine a tap uses. */
 enum class RecentKind { Home, Explore, WireGuard, OpenVpn }
 
@@ -37,8 +39,8 @@ private fun RecentEntry.sameRenumbered(other: RecentEntry): Boolean =
 private fun SafeServer.toHomeServer(kind: RecentKind) = HomeServer(kind, guid, displayName, countryCode, pingMs)
 
 /**
- * The server Home describes: the one in use, whatever engine runs it, otherwise the user's own
- * Home server, which is also what the connect button starts.
+ * The server Home describes: the one in use, whatever engine runs it, otherwise the one its
+ * connect button starts.
  */
 fun currentHomeServer(state: HardVpnUiState): HomeServer? {
     state.wireGuard.activeProfileId?.let { id ->
@@ -54,11 +56,71 @@ fun currentHomeServer(state: HardVpnUiState): HomeServer? {
         return state.explore.servers.firstOrNull { it.guid == id }?.toHomeServer(RecentKind.Explore)
             ?: HomeServer(RecentKind.Explore, id, state.activeServerName, state.activeServerCountryCode, state.activeServerPing)
     }
-    val id = state.selectedHome ?: return null
-    state.home.servers.firstOrNull { it.guid == id }?.let { return it.toHomeServer(RecentKind.Home) }
-    // The list may still be loading; the active server's details are already known then.
-    if (state.activeDomain != ConfigDomain.Home || state.activeServerName.isBlank()) return null
-    return HomeServer(RecentKind.Home, id, state.activeServerName, state.activeServerCountryCode, state.activeServerPing)
+    return homeTarget(state)
+}
+
+/**
+ * The server of the last successful connection, whatever section it belongs to. Null when it no
+ * longer exists, when the user chose something else in Home since then, or when Home selects
+ * automatically and would test again.
+ */
+fun lastUsedServer(state: HardVpnUiState): HomeServer? {
+    if (state.homeChosen) return null
+    val entry = state.recents.firstOrNull() ?: return null
+    if (entry.kind == RecentKind.Home && state.autoSelect) return null
+    val stillLoading = when (entry.kind) {
+        RecentKind.Home -> state.homeLoading && state.home.servers.isEmpty()
+        RecentKind.Explore -> state.exploreLoading && state.explore.servers.isEmpty()
+        RecentKind.OpenVpn -> state.openVpn.loading && state.openVpn.servers.isEmpty()
+        RecentKind.WireGuard, null -> false
+    }
+    return state.resolve(entry) ?: entry.kind?.takeIf { stillLoading }?.let { HomeServer(it, entry.id, entry.name) }
+}
+
+/**
+ * What the Home button starts, so nobody has to choose a server first: the last used server, then
+ * the chosen Home server, then the best measured one of the first section that has servers. Null
+ * while that section is unmeasured; connecting then tests it, see [homeFallback].
+ */
+fun homeTarget(state: HardVpnUiState): HomeServer? {
+    lastUsedServer(state)?.let { return it }
+    state.home.servers.firstOrNull { it.guid == state.selectedHome }?.let { return it.toHomeServer(RecentKind.Home) }
+    return when (homeFallback(state)) {
+        RecentKind.Home -> state.home.servers.fastest()?.toHomeServer(RecentKind.Home)
+        RecentKind.Explore -> state.explore.servers.fastest()?.toHomeServer(RecentKind.Explore)
+        RecentKind.OpenVpn -> bestOpenVpnServer(state.openVpn)
+            ?.let { HomeServer(RecentKind.OpenVpn, it.id, it.name, it.countryCode) }
+
+        RecentKind.WireGuard -> state.wireGuard.profiles.first().let { HomeServer(RecentKind.WireGuard, it.id, it.name) }
+        null -> null
+    }
+}
+
+/** The section Home uses without a last server; the publisher's own Home list comes first. */
+fun homeFallback(state: HardVpnUiState): RecentKind? = when {
+    state.home.servers.isNotEmpty() -> RecentKind.Home
+    state.explore.servers.isNotEmpty() -> RecentKind.Explore
+    state.openVpn.servers.isNotEmpty() -> RecentKind.OpenVpn
+    state.wireGuard.profiles.isNotEmpty() -> RecentKind.WireGuard
+    else -> null
+}
+
+/** Best real ping, otherwise the first of the list. */
+fun bestOpenVpnServer(openVpn: OpenVpnUiState): OpenVpnServerUi? =
+    openVpn.servers.minByOrNull { openVpn.pings[it.id] ?: Long.MAX_VALUE }
+
+private fun List<SafeServer>.fastest(): SafeServer? = filter { it.hasMeasuredPing }.minByOrNull { it.pingMs ?: Long.MAX_VALUE }
+
+private fun HardVpnUiState.resolve(entry: RecentEntry): HomeServer? = when (entry.kind) {
+    RecentKind.Home -> home.servers.find(entry)?.toHomeServer(entry.kind)
+    RecentKind.Explore -> explore.servers.find(entry)?.toHomeServer(entry.kind)
+    RecentKind.WireGuard -> wireGuard.profiles.firstOrNull { it.id == entry.id }
+        ?.let { HomeServer(entry.kind, it.id, it.name) }
+
+    RecentKind.OpenVpn -> openVpn.servers.firstOrNull { it.id == entry.id }
+        ?.let { HomeServer(entry.kind, it.id, it.name, it.countryCode) }
+
+    null -> null
 }
 
 /**
@@ -67,19 +129,7 @@ fun currentHomeServer(state: HardVpnUiState): HomeServer? {
  */
 fun visibleRecents(state: HardVpnUiState): List<HomeServer> {
     val current = currentHomeServer(state)
-    return state.recents.mapNotNull { entry ->
-        when (entry.kind) {
-            RecentKind.Home -> state.home.servers.find(entry)?.toHomeServer(entry.kind)
-            RecentKind.Explore -> state.explore.servers.find(entry)?.toHomeServer(entry.kind)
-            RecentKind.WireGuard -> state.wireGuard.profiles.firstOrNull { it.id == entry.id }
-                ?.let { HomeServer(entry.kind, it.id, it.name) }
-
-            RecentKind.OpenVpn -> state.openVpn.servers.firstOrNull { it.id == entry.id }
-                ?.let { HomeServer(entry.kind, it.id, it.name, it.countryCode) }
-
-            null -> null
-        }
-    }
+    return state.recents.mapNotNull { state.resolve(it) }
         .filterNot { it.kind == current?.kind && it.id == current.id }
         .distinctBy { it.kind to it.id }
         .take(MAX_SHOWN_RECENTS)
