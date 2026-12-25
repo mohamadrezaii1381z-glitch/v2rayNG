@@ -1921,7 +1921,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 needed to state.isConnected
             }.distinctUntilChanged().collectLatest { (needed, _) ->
                 if (!needed) return@collectLatest
-                for (pause in OPENVPN_LIST_RETRY_MS) {
+                val pauses = if (_uiState.value.openVpn.servers.isEmpty()) OPENVPN_LIST_RETRY_MS
+                else OPENVPN_LIST_UPDATE_RETRY_MS
+                for (pause in pauses) {
                     delay(pause)
                     // One that started before the VPN connected is still trying the blocked route.
                     uiState.first { !it.openVpn.refreshing }
@@ -2324,6 +2326,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         /** Pause before each attempt to download the OpenVPN list; a new visit starts over. */
         private val OPENVPN_LIST_RETRY_MS =
             listOf(1_500L, 15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 600_000L)
+
+        /** The same when servers are already shown, so a blocked address does not cost battery. */
+        private val OPENVPN_LIST_UPDATE_RETRY_MS =
+            listOf(1_500L, 5 * 60_000L, 30 * 60_000L, 2 * 60 * 60_000L)
 
         /**
          * Upper bound for a WireGuard handshake when PersistentKeepalive makes

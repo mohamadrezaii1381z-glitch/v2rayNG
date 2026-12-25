@@ -4,6 +4,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.LOOPBACK
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.UrlContentRequest
+import okhttp3.Call
 import okhttp3.Credentials
 import okhttp3.Headers
 import okhttp3.OkHttpClient
@@ -19,6 +20,8 @@ import java.net.Proxy
 import java.net.URI
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import okhttp3.Response
+import okio.AsyncTimeout
 
 object HttpUtil {
 
@@ -185,7 +188,7 @@ object HttpUtil {
                 requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
             }
 
-            client.newCall(requestBuilder.build()).execute().use { response ->
+            client.newCall(requestBuilder.build()).executeWithin(request.answerTimeout).use { response ->
                 when {
                     response.isRedirect -> {
                         val location = response.header("Location")
@@ -224,6 +227,20 @@ object HttpUtil {
                 Utils.decodeURIComponent(if (colon >= 0) userInfo.substring(colon + 1) else "")
             }.getOrDefault(if (colon >= 0) userInfo.substring(colon + 1) else "")
             requestBuilder.header("Authorization", Credentials.basic(user, pass))
+        }
+    }
+
+    /** The connect and read limits apply to each address, so a blocked host can take many times that. */
+    private fun Call.executeWithin(answerTimeout: Int): Response {
+        val limit = object : AsyncTimeout() {
+            override fun timedOut() = this@executeWithin.cancel()
+        }
+        limit.timeout(answerTimeout.toLong(), TimeUnit.MILLISECONDS)
+        limit.enter()
+        try {
+            return execute()
+        } finally {
+            limit.exit()
         }
     }
 
