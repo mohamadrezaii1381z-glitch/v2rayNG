@@ -3,57 +3,59 @@ package com.v2ray.ang.ui.hardvpn
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 
-private val WgBackground = Color(0xFF07040F)
-private val WgCard = Color(0xFF120D23)
-private val WgViolet = Color(0xFF8B35FF)
-private val WgNeon = Color(0xFFB44CFF)
-private val WgText = Color(0xFFF5F0FF)
-private val WgMuted = Color(0xFFA99BBE)
-private val WgAmbient = Brush.radialGradient(listOf(WgViolet.copy(alpha = 0.17f), Color.Transparent), radius = 900f)
-private val WgHalo = Brush.radialGradient(listOf(WgViolet.copy(alpha = 0.24f), Color.Transparent))
-private val WgInner = Brush.verticalGradient(listOf(Color(0xFF190D32), WgBackground))
-private val WgList = Brush.verticalGradient(listOf(WgCard, WgBackground))
+private val WgCard = Color(0xFF0F0A22)
+private val WgControl = Color(0xFF1A1035)
+private val WgLavender = Color(0xFFD7A6FF)
+
+private val WgAction = Brush.horizontalGradient(listOf(Color(0xFFB04CFF), Color(0xFF6A1FE0)))
+private val DragonDiameter = 220.dp
 
 /** Presentation only. All connection state and actions belong to the existing owner. */
 @Composable
@@ -78,7 +80,15 @@ fun WireGuardScreen(
     val defaultName = stringResource(R.string.wg_ui_profile_name)
     val profiles = state.wireGuard.profiles
     val busy = state.phase == ConnectionPhase.Connecting || state.phase == ConnectionPhase.Disconnecting
-    val target = profiles.firstOrNull { it.id == state.wireGuard.activeProfileId } ?: profiles.firstOrNull()
+    // Between two tunnels no profile is active; the chosen one must stay on its card meanwhile.
+    var chosenId by rememberSaveable { mutableStateOf<String?>(null) }
+    val targetId = state.wireGuard.activeProfileId ?: chosenId
+        ?: state.recents.firstOrNull { it.kind == RecentKind.WireGuard }?.id
+    val target = profiles.firstOrNull { it.id == targetId } ?: profiles.firstOrNull()
+    fun connectTo(profileId: String) {
+        chosenId = profileId
+        onConnect(profileId)
+    }
 
     fun notify(message: Int) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     fun importText(text: String) {
@@ -116,7 +126,7 @@ fun WireGuardScreen(
     if (showPaste) AlertDialog(
         onDismissRequest = { if (!state.wireGuard.importing) showPaste = false },
         containerColor = WgCard,
-        title = { Text(stringResource(R.string.wg_ui_paste), color = WgText) },
+        title = { Text(stringResource(R.string.wg_ui_paste), color = Color.White) },
         text = {
             Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                 HardVpnTextField(
@@ -140,183 +150,298 @@ fun WireGuardScreen(
         },
     )
 
-    Surface(Modifier.fillMaxSize(), color = WgBackground) {
-        Box(Modifier.fillMaxSize().background(WgAmbient)) {
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                // Capture before nested layout scopes hide the constraints receiver.
-                val availableHeight = maxHeight
-                // Home caps its ring stage at 202dp and uses a 154/202 inner button.
-                val circleSize = minOf(maxWidth - 48.dp, 202.dp)
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(
-                        Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        WgIconButton(stringResource(R.string.wg_ui_add), enabled = !state.wireGuard.importing && !pendingImport,
-                            onClick = {
-                                try {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = clipboard.primaryClip
-                                    // Text only: do not coerce clipboard URIs or fetch external content.
-                                    val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString() else null
-                                    if (text.isNullOrBlank()) notify(R.string.wg_ui_clipboard_empty) else importText(text)
-                                } catch (_: Exception) { notify(R.string.wg_ui_clipboard_unavailable) }
-                            }) { DrawIcon(AppIcon.Plus, WgText, Modifier.size(26.dp)) }
-                        Spacer(Modifier.weight(1f))
-                        Surface(
-                            onClick = { onDedicatedServer?.invoke() ?: notify(R.string.wg_ui_coming_soon) },
-                            shape = RoundedCornerShape(50), color = WgCard,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, WgViolet.copy(alpha = 0.7f)),
-                            modifier = Modifier.weight(4f).heightIn(min = 52.dp),
-                        ) {
-                            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                WgServerIcon(Modifier.size(23.dp))
-                                Text(stringResource(R.string.wg_ui_dedicated), Modifier.weight(1f),
-                                    color = WgText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                WgChevron()
-                            }
-                        }
-                    }
-                    val status = stringResource(when (state.phase) {
-                        ConnectionPhase.Disconnected -> R.string.wg_ui_disconnected
-                        ConnectionPhase.Connecting -> R.string.wg_ui_connecting
-                        ConnectionPhase.Connected -> R.string.wg_ui_connected
-                        ConnectionPhase.Disconnecting -> R.string.wg_ui_disconnecting
-                        ConnectionPhase.Error -> R.string.wg_ui_error
-                    })
-                    Box(Modifier.padding(vertical = 10.dp).size(circleSize)
-                        .background(WgHalo, CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        Box(Modifier.fillMaxSize(154f / 202f).clip(CircleShape)
-                            .background(WgInner)
-                            .border(4.dp, WgViolet.copy(alpha = 0.8f), CircleShape)
-                            .clickable(enabled = state.phase != ConnectionPhase.Disconnecting &&
-                                (state.phase == ConnectionPhase.Connecting || state.isConnected || target != null),
-                                role = Role.Button,
-                                onClickLabel = status,
-                                onClick = {
-                                    when (state.phase) {
-                                        ConnectionPhase.Connecting -> onCancelConnection()
-                                        ConnectionPhase.Connected -> onDisconnect()
-                                        ConnectionPhase.Disconnecting -> Unit
-                                        ConnectionPhase.Disconnected, ConnectionPhase.Error ->
-                                            target?.let { onConnect(it.id) }
-                                    }
-                                })
-                            .semantics { contentDescription = status }, contentAlignment = Alignment.Center) {
-                            // Original transparent artwork: no tint, crop, rotation or
-                            // state-dependent visibility. Only the sibling ring rotates.
-                            Image(
-                                painter = painterResource(R.drawable.ic_wireguard_dragon),
-                                contentDescription = null, // The parent announces VPN status.
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.align(Alignment.Center).size(circleSize * 0.50f),
-                            )
+    val canImport = !state.wireGuard.importing && !pendingImport
+    fun importFromClipboard() {
+        try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = clipboard.primaryClip
+            // Text only: do not coerce clipboard URIs or fetch external content.
+            val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString() else null
+            if (text.isNullOrBlank()) notify(R.string.wg_ui_clipboard_empty) else importText(text)
+        } catch (_: Exception) {
+            notify(R.string.wg_ui_clipboard_unavailable)
+        }
+    }
+    // The current profile has its own card, so the list only holds the others.
+    val others = remember(profiles, target?.id, alphabetical) {
+        profiles.filter { it.id != target?.id }
+            .let { list -> if (alphabetical) list.sortedBy { it.name.lowercase() } else list }
+    }
 
-                        }
-                        ConnectionRing(
-                            green = state.isConnected,
-                            rotating = isResumed && state.phase == ConnectionPhase.Connecting,
-                            settled = state.phase != ConnectionPhase.Connecting,
-                            modifier = Modifier.fillMaxSize(), idleColor = WgNeon,
-                            idleTipColor = Color(0xFFEBCBFF),
-                        )
-                    }
-                    Column(
-                        Modifier.height(maxOf(240.dp, availableHeight - circleSize - 180.dp))
-                            .widthIn(max = 560.dp).fillMaxWidth()
-                            .padding(horizontal = 16.dp).clip(RoundedCornerShape(30.dp))
-                            .background(WgList)
-                            .border(1.dp, WgViolet.copy(alpha = 0.3f), RoundedCornerShape(30.dp))
-                            .padding(horizontal = 12.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            WgServerIcon(Modifier.padding(start = 6.dp).size(25.dp))
-                            Text(stringResource(R.string.wg_ui_servers), Modifier.weight(1f).padding(horizontal = 10.dp),
-                                color = WgText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                            WgIconButton(stringResource(R.string.wg_ui_sort), onClick = { alphabetical = !alphabetical }) {
-                                Canvas(Modifier.size(22.dp)) {
-                                    repeat(3) { row ->
-                                        drawLine(WgMuted, Offset(0f, size.height * (0.2f + row * 0.3f)),
-                                            Offset(size.width * (1f - row * 0.25f), size.height * (0.2f + row * 0.3f)),
-                                            strokeWidth = 2.dp.toPx())
-                                    }
-                                }
-                            }
-                        }
-                        TextButton(onClick = { showPaste = true }, enabled = !state.wireGuard.importing) {
-                            Text(stringResource(R.string.wg_ui_paste), color = WgMuted, fontSize = 12.sp)
-                        }
-                        val displayed = remember(profiles, alphabetical) {
-                            if (alphabetical) profiles.sortedBy { it.name.lowercase() } else profiles
-                        }
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 16.dp)) {
-                            if (displayed.isEmpty()) item {
-                                Text(stringResource(R.string.wg_ui_empty), color = WgMuted,
-                                    modifier = Modifier.padding(16.dp), fontSize = 14.sp)
-                            }
-                            items(displayed, key = { it.id }) { profile ->
-                                val active = state.wireGuard.activeProfileId == profile.id
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-                                    .background(WgBackground)
-                                    .border(1.dp, if (active) WgViolet else WgViolet.copy(alpha = 0.18f), RoundedCornerShape(26.dp)),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Row(Modifier.weight(1f).heightIn(min = 58.dp)
-                                        .clickable(enabled = !busy, role = Role.Button, onClick = {
-                                            if (active && state.isConnected) onDisconnect() else onConnect(profile.id)
-                                        }).padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(profile.name, Modifier.weight(1f), color = WgText, fontSize = 15.sp,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        WgChevron()
-                                    }
-                                    WgIconButton(stringResource(R.string.wg_ui_delete),
-                                        enabled = !busy && !(active && state.isConnected),
-                                        onClick = { deleteTarget = profile }) {
-                                        DrawIcon(AppIcon.Trash, WgMuted, Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    }
-                    HardVpnBottomNavigation(selected = HardVpnDestination.WireGuard,
-                        compact = availableHeight < 600.dp, onSelect = onDestination)
+    // A connection owned by another engine is not this profile's; connecting stops it first.
+    val ownsTunnel = state.wireGuard.activeProfileId != null
+    val phase = if (state.isConnected && !ownsTunnel) ConnectionPhase.Disconnected else state.phase
+
+    // Without a profile the main action is to add one.
+    val offersImport = target == null && phase != ConnectionPhase.Connected && !busy
+    fun mainAction() {
+        when {
+            offersImport -> if (canImport) importFromClipboard()
+            phase == ConnectionPhase.Connecting -> onCancelConnection()
+            phase == ConnectionPhase.Connected -> onDisconnect()
+            else -> target?.let { connectTo(it.id) }
+        }
+    }
+
+    MapPage(
+        theme = WireGuardMapTheme,
+        countryCode = null,
+        connected = phase == ConnectionPhase.Connected,
+        destination = HardVpnDestination.WireGuard,
+        onDestination = onDestination,
+        header = {
+            BrandHeader(WgLavender) {
+                HeaderIconButton(
+                    icon = AppIcon.Paste,
+                    label = stringResource(R.string.wg_ui_paste),
+                    enabled = canImport,
+                    tint = WgLavender,
+                    container = Color(0x24FFFFFF),
+                    onClick = { showPaste = true },
+                )
+            }
+        },
+        markerDiameter = DragonDiameter,
+        marker = { diameter ->
+            EmblemMarker(
+                dragon = true,
+                phase = phase,
+                animate = isResumed,
+                diameter = diameter,
+                onClick = ::mainAction,
+                label = if (offersImport) stringResource(R.string.wg_ui_import) else connectActionText(phase),
+            )
+        },
+        captionHeight = 24.dp,
+        caption = {},
+    ) {
+        ConnectionStatus(phase, state.sessionStartedAt, state.statusMessage.takeIf { phase == state.phase })
+        Spacer(Modifier.height(8.dp))
+        if (target != null) {
+            ProfileCard(
+                name = target.name,
+                onDelete = { deleteTarget = target }.takeIf { !busy && phase != ConnectionPhase.Connected },
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.wg_ui_empty),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SheetCard, CardShape)
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                color = Muted,
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        if (offersImport) {
+            PrimaryButton(
+                text = stringResource(R.string.wg_ui_import),
+                onClick = ::mainAction,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 66.dp),
+                enabled = canImport,
+                fill = WgAction,
+            )
+        } else {
+            ConnectAction(
+                phase = phase,
+                fill = WgAction,
+                onClick = ::mainAction,
+            )
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.hv_my_profiles),
+                modifier = Modifier.semantics { heading() },
+                color = Color(0xFFCDB6F2),
+                fontSize = 15.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (others.size > 1) SortChip(checked = alphabetical, onToggle = { alphabetical = it })
+                val add = stringResource(R.string.wg_ui_add)
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(enabled = canImport, role = Role.Button, onClick = ::importFromClipboard)
+                        .semantics { contentDescription = add }
+                        .heightIn(min = 48.dp)
+                        .padding(start = 14.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DrawIcon(AppIcon.Plus, WgLavender, Modifier.size(18.dp), strokeWidth = 2.4f)
+                    Text(
+                        text = stringResource(R.string.hv_action_add),
+                        modifier = Modifier.clearAndSetSemantics {},
+                        color = WgLavender,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
                 }
             }
         }
+        others.forEach { profile ->
+            key(profile.id) {
+                WgRow(title = profile.name, enabled = true, onClick = { connectTo(profile.id) }) {
+                    Text(
+                        text = stringResource(R.string.hv_action_connect),
+                        modifier = Modifier.clearAndSetSemantics {},
+                        color = WgLavender,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    DeleteButton(profile.name, enabled = !busy) { deleteTarget = profile }
+                }
+            }
+        }
+        WgRow(
+            title = stringResource(R.string.wg_ui_dedicated),
+            icon = AppIcon.Layers,
+            enabled = true,
+            onClick = { onDedicatedServer?.invoke() ?: notify(R.string.wg_ui_coming_soon) },
+        ) {
+            if (onDedicatedServer == null) {
+                Text(
+                    text = stringResource(R.string.hv_coming_soon),
+                    modifier = Modifier.padding(end = 12.dp),
+                    color = Muted,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** The profile in use or used next. Deleting is offered only while no tunnel is running. */
+@Composable
+private fun ProfileCard(name: String, onDelete: (() -> Unit)?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SheetCard, CardShape)
+            .heightIn(min = 70.dp)
+            .padding(start = 14.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WireGuardBadge(44.dp)
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 13.dp)) {
+            Text(
+                text = name,
+                color = Color.White,
+                fontSize = 17.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.hv_wireguard_profile),
+                color = Muted,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onDelete != null) DeleteButton(name, enabled = true, onDelete)
     }
 }
 
 @Composable
-private fun WgIconButton(label: String, enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.size(48.dp).clip(CircleShape).background(WgViolet.copy(alpha = 0.08f))
-        .border(1.dp, WgViolet.copy(alpha = if (enabled) 0.5f else 0.15f), CircleShape)
-        .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
+private fun DeleteButton(name: String, enabled: Boolean, onClick: () -> Unit) {
+    HeaderIconButton(
+        icon = AppIcon.Trash,
+        label = stringResource(R.string.hv_source_remove, name),
+        enabled = enabled,
+        tint = Muted,
+        container = Color.Transparent,
+        onClick = onClick,
+    )
 }
 
 @Composable
-private fun WgChevron() {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    DrawIcon(AppIcon.Chevron, WgMuted, Modifier.size(17.dp).graphicsLayer { scaleX = if (rtl) -1f else 1f })
+private fun SortChip(checked: Boolean, onToggle: (Boolean) -> Unit) {
+    val label = stringResource(R.string.wg_ui_sort)
+    val color = if (checked) Color.White else WgLavender
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onToggle)
+            .semantics { contentDescription = label }
+            .pill(if (checked) Color(0xFF3A1D6B) else WgControl),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        DrawIcon(AppIcon.Sort, color, Modifier.size(15.dp))
+        Text(
+            text = stringResource(R.string.hv_sort),
+            modifier = Modifier.clearAndSetSemantics {},
+            color = color,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            maxLines = 1,
+        )
+    }
 }
 
+/** Profile row. The main area and the trailing delete control are separate actions. */
 @Composable
-private fun WgServerIcon(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        repeat(3) { row ->
-            val y = row * size.height / 3f
-            drawRoundRect(WgNeon, Offset(0f, y), Size(size.width, size.height * 0.25f), CornerRadius(3.dp.toPx()))
-            drawCircle(WgBackground, size.width * 0.045f, Offset(size.width * 0.16f, y + size.height * 0.125f))
+private fun WgRow(
+    title: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    icon: AppIcon? = null,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .padding(vertical = 4.dp)
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(SheetCard)
+            .padding(end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .heightIn(min = 62.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon == null) {
+                WireGuardBadge(38.dp)
+            } else {
+                Box(
+                    modifier = Modifier.size(38.dp).background(Color(0xFF3A1A70), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DrawIcon(icon, Color(0xFFD7A8FF), Modifier.size(20.dp))
+                }
+            }
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f).padding(horizontal = 13.dp),
+                color = Color.White,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+        trailing()
     }
 }

@@ -4,6 +4,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.LOOPBACK
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.UrlContentRequest
+import okhttp3.Call
 import okhttp3.Credentials
 import okhttp3.Headers
 import okhttp3.OkHttpClient
@@ -19,6 +20,8 @@ import java.net.Proxy
 import java.net.URI
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import okhttp3.Response
+import okio.AsyncTimeout
 
 object HttpUtil {
 
@@ -156,7 +159,7 @@ object HttpUtil {
 
         while (redirects++ < maxRedirects) {
             if (currentUrl == null) continue
-            val client = buildOkHttpClient(request.timeout, request.httpPort, request.proxyUsername, request.proxyPassword, followRedirects = false)
+            val client = buildOkHttpClient(request.timeout, request.httpPort, request.proxyUsername, request.proxyPassword, followRedirects = false, totalTimeout = request.totalTimeout)
             val finalUserAgent = if (request.userAgent.isNullOrBlank()) {
                 "v2rayNG/${BuildConfig.VERSION_NAME}"
             } else {
@@ -185,7 +188,7 @@ object HttpUtil {
                 requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
             }
 
-            client.newCall(requestBuilder.build()).execute().use { response ->
+            client.newCall(requestBuilder.build()).executeWithin(request.answerTimeout).use { response ->
                 when {
                     response.isRedirect -> {
                         val location = response.header("Location")
@@ -227,16 +230,32 @@ object HttpUtil {
         }
     }
 
+    /** The connect and read limits apply to each address, so a blocked host can take many times that. */
+    private fun Call.executeWithin(answerTimeout: Int): Response {
+        val limit = object : AsyncTimeout() {
+            override fun timedOut() = this@executeWithin.cancel()
+        }
+        limit.timeout(answerTimeout.toLong(), TimeUnit.MILLISECONDS)
+        limit.enter()
+        try {
+            return execute()
+        } finally {
+            limit.exit()
+        }
+    }
+
     private fun buildOkHttpClient(
         timeout: Int,
         httpPort: Int,
         proxyUsername: String?,
         proxyPassword: String?,
-        followRedirects: Boolean
+        followRedirects: Boolean,
+        totalTimeout: Int = 0,
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
+            .callTimeout(totalTimeout.toLong(), TimeUnit.MILLISECONDS)
             .followRedirects(followRedirects)
             .followSslRedirects(followRedirects)
 

@@ -32,6 +32,10 @@ class HardVpnModelTest {
         assertEquals("NL", detectCountryCode("[NL] Amsterdam"))
         assertEquals("JP", detectCountryCode("Japan Tokyo"))
         assertEquals("DE", detectCountryCode("DE-01"))
+        assertEquals("MY", detectCountryCode("MY Fast"))
+        assertEquals("MY", detectCountryCode("my-01"))
+        assertEquals("IT", detectCountryCode("It 01"))
+        assertEquals("US", detectCountryCode("us east"))
     }
 
     @Test
@@ -46,6 +50,7 @@ class HardVpnModelTest {
         assertNull(detectCountryCode("Fast Germany Server"))
         assertNull(detectCountryCode("Premium France Node"))
         assertNull(detectCountryCode("My US Proxy"))
+        assertNull(detectCountryCode("in use"))
         assertNull(detectCountryCode("Server 01"))
         assertNull(detectCountryCode(""))
     }

@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,7 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import com.v2ray.ang.enums.EConfigType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
+import com.v2ray.ang.ui.hardvpn.data.DonatedServers
+import com.v2ray.ang.util.Utils
 
 /**
  * HardVPN navigation scaffold.
@@ -38,17 +41,33 @@ import com.v2ray.ang.enums.EConfigType
 /** How long a temporary in-app feedback banner stays visible before auto-dismissing. */
 private const val BANNER_AUTO_DISMISS_MS = 2_000L
 
+/** How often a visible section checks whether its latency test is due. */
+private const val PING_CHECK_INTERVAL_MS = 15_000L
+
 @Composable
 fun HardVpnApp(
     viewModel: HardVpnViewModel,
     onConnectRequest: (ConfigDomain) -> Unit,
     onWireGuardConnectRequest: (String) -> Unit,
     onDisconnect: () -> Unit,
-    onImportClipboard: () -> Unit,
-    onManualEntry: (EConfigType) -> Unit,
-    onEditManual: (String) -> Unit,
-) {
-    val state by viewModel.uiState.collectAsState()
+    onOpenVpnConnectRequest: () -> Unit,
+    onAboutRequest: () -> Unit,
+    onTermsAccepted: () -> Unit,
+    onExit: () -> Unit,
+    onRecentConnectRequest: (HomeServer) -> Unit,
+) = HardVpnTheme {
+    val engineState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = remember(engineState) { engineState.displayed() }
+    if (!state.termsAccepted) {
+        WelcomeScreen(
+            onAccept = {
+                viewModel.acceptTerms()
+                onTermsAccepted()
+            },
+            onExit = onExit,
+        )
+        return@HardVpnTheme
+    }
 
     // Lifecycle-gated traffic sampling: the daemon is only queried while the UI is resumed.
     val context = LocalContext.current
@@ -63,18 +82,43 @@ fun HardVpnApp(
     }
 
     var overlay by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(isResumed) { if (isResumed) viewModel.onAppOpened() }
+    val openVpnVisible = isResumed && overlay == null && state.destination == HardVpnDestination.OpenVpn
+    val hasOpenVpnServers = state.openVpn.servers.isNotEmpty()
+    LaunchedEffect(openVpnVisible, hasOpenVpnServers) {
+        if (!openVpnVisible || !hasOpenVpnServers) return@LaunchedEffect
+        try {
+            while (true) {
+                viewModel.pingOpenVpnIfDue()
+                kotlinx.coroutines.delay(PING_CHECK_INTERVAL_MS)
+            }
+        } finally {
+            viewModel.cancelOpenVpnPing()
+        }
+    }
     var addSourceDomain by rememberSaveable { mutableStateOf<ConfigDomain?>(null) }
 
     BackHandler(enabled = overlay != null) { overlay = null }
 
     fun handleConnectToggle(domain: ConfigDomain) {
+        // Home shows the status of any connection, so its button ends whichever one is running.
+        val owned = domain == ConfigDomain.Home ||
+                (!state.tracksInProcessTunnel && state.activeDomain == domain)
         when {
             // Same owner: disconnect. Different owner: the centralized coordinator stops
             // the current connection, confirms termination, then starts the new one.
-            state.isConnected && state.activeDomain == domain -> onDisconnect()
+            state.isConnected && owned -> onDisconnect()
             state.phase == ConnectionPhase.Connecting -> viewModel.cancelConnection()
-            state.phase == ConnectionPhase.Disconnecting -> Unit
-            else -> onConnectRequest(domain)
+            domain != ConfigDomain.Home -> onConnectRequest(domain)
+            else -> {
+                // Home always has a target: the last server that worked, or the best one.
+                val target = lastUsedServer(state) ?: homeTarget(state)?.takeIf { it.kind != RecentKind.Home }
+                when {
+                    target != null -> onRecentConnectRequest(target)
+                    homeFallback(state) == RecentKind.Explore -> onConnectRequest(ConfigDomain.Explore)
+                    else -> onConnectRequest(ConfigDomain.Home)
+                }
+            }
         }
     }
 
@@ -87,7 +131,8 @@ fun HardVpnApp(
                 autoSelect = state.autoSelect,
                 loading = state.homeLoading,
                 refreshing = state.refreshing,
-                pingRunning = state.pingRunning,
+                ping = state.ping,
+                pingEnabled = !state.isBusy,
                 onSelect = {
                     viewModel.selectServer(ConfigDomain.Home, it)
                     overlay = null
@@ -123,6 +168,7 @@ fun HardVpnApp(
                 onRefreshAll = { viewModel.refreshDomain(ConfigDomain.Explore) },
                 onRefreshSource = { viewModel.refreshSource(ConfigDomain.Explore, it) },
                 onRemoveSource = { viewModel.removeSource(ConfigDomain.Explore, it) },
+                onDonate = DonatedServers.formUrl?.let { url -> { Utils.openUri(context, url) } },
             )
 
             "premium" -> PremiumScreen(onBack = { overlay = null })
@@ -136,10 +182,11 @@ fun HardVpnApp(
                     onToggleConnection = { handleConnectToggle(ConfigDomain.Home) },
                     onPremiumClick = { overlay = "premium" },
                     onServerCardClick = { overlay = "homePicker" },
+                    onRecentClick = onRecentConnectRequest,
                     onSponsorsClick = { overlay = "sponsors" },
+                    onAboutClick = onAboutRequest,
                     onSampleTraffic = { viewModel.sampleTraffic() },
                     onDestination = { viewModel.onDestinationSelected(it) },
-                    onRefreshHome = { viewModel.refreshDomain(ConfigDomain.Home) },
                 )
 
                 HardVpnDestination.ExploreVpn -> ExploreVpnScreen(
@@ -164,21 +211,42 @@ fun HardVpnApp(
                     onDestination = { viewModel.onDestinationSelected(it) },
                 )
 
-                HardVpnDestination.ImportConfig -> ImportConfigScreen(
-                    state = state,
-                    onSelect = { viewModel.selectServer(ConfigDomain.Manual, it) },
-                    onConnectToggle = { handleConnectToggle(ConfigDomain.Manual) },
-                    onImportText = { viewModel.importText(it) },
-                    onImportClipboard = onImportClipboard,
-                    onRefreshSource = { viewModel.refreshManualSource(it) },
-                    onRemoveSource = { viewModel.removeManualSource(it) },
-                    onManualEntry = onManualEntry,
-                    onEdit = onEditManual,
-                    onRename = { guid, name -> viewModel.renameManual(guid, name) },
-                    onDelete = { viewModel.deleteManual(it) },
-                    onPing = { viewModel.pingManualServers() },
-                    onDestination = { viewModel.onDestinationSelected(it) },
-                )
+                HardVpnDestination.OpenVpn -> {
+                    val openVpn = state.openVpn
+                    val rows = remember(openVpn.servers) {
+                        openVpn.servers.map { OpenVpnServerRow(it.id, it.name, it.countryCode, it.sourceName) }
+                    }
+                    val ownsTunnel = openVpn.activeServerId != null &&
+                            openVpn.activeServerId == openVpn.selectedServerId
+                    OpenVpnScreen(
+                        servers = rows,
+                        selectedId = openVpn.selectedServerId,
+                        phase = state.phase,
+                        isActive = state.attempt?.let {
+                            it.owner == ConnectionOwner.OpenVpn && (it.id == null || it.id == openVpn.selectedServerId)
+                        } ?: ownsTunnel,
+                        lastUpdatedAt = openVpn.lastUpdatedAt,
+                        loading = openVpn.loading,
+                        refreshing = openVpn.refreshing,
+                        refreshFailed = openVpn.refreshFailed,
+                        onSelect = { viewModel.selectOpenVpnServer(it) },
+                        pings = openVpn.pings,
+                        failedIds = openVpn.failedIds,
+                        pingRunning = openVpn.pingRunning,
+                        pingProgress = openVpn.pingProgress,
+                        onPing = { viewModel.pingOpenVpn() },
+                        onRefresh = { viewModel.refreshOpenVpn() },
+                        onConnectToggle = {
+                            when {
+                                state.isConnected && ownsTunnel -> onDisconnect()
+                                state.phase == ConnectionPhase.Connecting -> viewModel.cancelConnection()
+                                else -> onOpenVpnConnectRequest()
+                            }
+                        },
+                        onDestination = { viewModel.onDestinationSelected(it) },
+                        destination = state.destination,
+                    )
+                }
             }
         }
 

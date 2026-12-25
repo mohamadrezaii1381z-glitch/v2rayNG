@@ -50,10 +50,20 @@ object SettingsManager {
      */
     private fun initRoutingRulesets(context: Context) {
         val exist = MmkvManager.decodeRoutingRulesets()
+        val migrated = MmkvManager.decodeSettingsBool(AppConfig.PREF_ROUTING_DEFAULT_MIGRATED, false)
         if (exist.isNullOrEmpty()) {
-            val rulesetList = getPresetRoutingRulesets(context)
+            val rulesetList = getPresetRoutingRulesets(context) ?: return
             MmkvManager.encodeRoutingRulesets(rulesetList)
+        } else if (!migrated && RoutingDefaults.isUntouched(exist, getPresetRoutingRulesets(context, RoutingType.WHITE))) {
+            // Installed with the former China-only default and never edited: follow the new default.
+            val rulesetList = getPresetRoutingRulesets(context) ?: return
+            MmkvManager.encodeRoutingRulesets(rulesetList)
+            if (MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS) == AppConfig.DNS_DIRECT) {
+                MmkvManager.encodeSettings(AppConfig.PREF_DOMESTIC_DNS, AppConfig.DNS_DIRECT_SYSTEM)
+            }
         }
+        // Once only, so choosing the China preset later is respected.
+        if (!migrated) MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_DEFAULT_MIGRATED, true)
     }
 
     /**
@@ -62,7 +72,7 @@ object SettingsManager {
      * @param type The routing preset type.
      * @return A mutable list of RulesetItem.
      */
-    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.WHITE): MutableList<RulesetItem>? {
+    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.DIRECT_IR_CN_RU): MutableList<RulesetItem>? {
         val assets = Utils.readTextFromAssets(context, type.fileName)
         if (TextUtils.isEmpty(assets)) {
             return null
@@ -358,12 +368,11 @@ object SettingsManager {
      */
     fun getDomesticDnsServers(): List<String> {
         val domesticDns =
-            MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS) ?: AppConfig.DNS_DIRECT
-        val ret = domesticDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
-        if (ret.isEmpty()) {
-            return listOf(AppConfig.DNS_DIRECT)
-        }
-        return ret
+            MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS) ?: AppConfig.DNS_DIRECT_SYSTEM
+        return RoutingDefaults.directDnsServers(
+            domesticDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) },
+            isRootMode()
+        )
     }
 
     /**
@@ -488,7 +497,7 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_VPN_MTU, AppConfig.VPN_MTU.toString())
         ensureDefaultValue(AppConfig.PREF_SOCKS_PORT, AppConfig.PORT_SOCKS)
         ensureDefaultValue(AppConfig.PREF_REMOTE_DNS, AppConfig.DNS_PROXY)
-        ensureDefaultValue(AppConfig.PREF_DOMESTIC_DNS, AppConfig.DNS_DIRECT)
+        ensureDefaultValue(AppConfig.PREF_DOMESTIC_DNS, AppConfig.DNS_DIRECT_SYSTEM)
         ensureDefaultValue(AppConfig.PREF_DELAY_TEST_URL, AppConfig.DELAY_TEST_URL)
         ensureDefaultValue(AppConfig.PREF_IP_API_URL, AppConfig.IP_API_URL)
         ensureDefaultValue(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT, AppConfig.HEVTUN_RW_TIMEOUT)
