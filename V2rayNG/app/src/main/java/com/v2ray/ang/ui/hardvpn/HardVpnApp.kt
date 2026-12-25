@@ -108,7 +108,16 @@ fun HardVpnApp(
             // the current connection, confirms termination, then starts the new one.
             state.isConnected && owned -> onDisconnect()
             state.phase == ConnectionPhase.Connecting -> viewModel.cancelConnection()
-            else -> onConnectRequest(domain)
+            domain != ConfigDomain.Home -> onConnectRequest(domain)
+            else -> {
+                // Home always has a target: the last server that worked, or the best one.
+                val target = lastUsedServer(state) ?: homeTarget(state)?.takeIf { it.kind != RecentKind.Home }
+                when {
+                    target != null -> onRecentConnectRequest(target)
+                    homeFallback(state) == RecentKind.Explore -> onConnectRequest(ConfigDomain.Explore)
+                    else -> onConnectRequest(ConfigDomain.Home)
+                }
+            }
         }
     }
 

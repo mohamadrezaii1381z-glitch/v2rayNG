@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.hardvpn.data
 
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.ui.hardvpn.ConfigDomain
+import com.v2ray.ang.ui.hardvpn.SafeServer
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSource
 
 /**
@@ -25,8 +26,8 @@ object BuiltInSources {
 
     const val ID_PREFIX = "hardvpn_builtin_"
 
-    /** Refresh on opening the app when the daily background update has not run in time. */
-    const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+    /** Below a day, because the background check runs every six hours. */
+    const val MAX_AGE_MS = 20L * 60 * 60 * 1000
 
     private val configured = parseBuiltInSources(BuildConfig.BUILT_IN_SOURCES)
 
@@ -39,6 +40,16 @@ object BuiltInSources {
     val openVpn: List<OpenVpnSource> = configured.openVpn
 
     fun find(sourceId: String): BuiltInSource? = xray.firstOrNull { it.id == sourceId }
+}
+
+/** True for a list that is empty or was not downloaded for about a day. A clock set back counts. */
+internal fun isListOverdue(lastUpdatedMs: Long, nowMs: Long, serverCount: Int): Boolean =
+    serverCount == 0 || lastUpdatedMs <= 0L || nowMs - lastUpdatedMs !in 0..BuiltInSources.MAX_AGE_MS
+
+/** The server that took the place of [selected] after a list update, null when none is needed or known. */
+internal fun renumberedServer(selected: String, name: String?, servers: List<SafeServer>): SafeServer? {
+    if (name.isNullOrBlank() || servers.any { it.guid == selected }) return null
+    return servers.filter { it.displayName == name }.minByOrNull { it.pingMs ?: Long.MAX_VALUE }
 }
 
 internal data class ParsedSources(val xray: List<BuiltInSource>, val openVpn: List<OpenVpnSource>)
