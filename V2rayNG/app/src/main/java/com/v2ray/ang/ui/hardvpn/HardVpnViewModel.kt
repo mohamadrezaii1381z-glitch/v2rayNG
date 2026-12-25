@@ -36,6 +36,7 @@ import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRepository
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSessionState
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnUpdateWorker
+import com.v2ray.ang.ui.hardvpn.data.isMissingEncryptionError
 import com.v2ray.ang.ui.hardvpn.data.toOwner
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
@@ -565,6 +566,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private fun sanitizeEngineMessage(raw: String?): String {
         val text = raw.orEmpty().trim()
         if (text.isEmpty()) return localized(R.string.hardvpn_msg_service_start_failed)
+        if (isMissingEncryptionError(text)) return localized(R.string.hardvpn_msg_server_not_encrypted)
         val cleaned = text
             .replace(Regex("(?i)[a-z][a-z0-9+.-]*://\\S+"), " ")
             .replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b"), " ")

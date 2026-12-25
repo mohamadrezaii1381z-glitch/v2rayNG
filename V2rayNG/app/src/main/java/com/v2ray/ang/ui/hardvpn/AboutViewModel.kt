@@ -37,7 +37,7 @@ class AboutViewModel(application: Application) : BaseViewModel(application) {
             _uiState.update { it.copy(licenses = licenses) }
         }
         viewModelScope.launch {
-            val core = withContext(Dispatchers.Default) { CoreNativeManager.getLibVersion() }
+            val core = withContext(Dispatchers.IO) { CoreNativeManager.storedLibVersion() } ?: return@launch
             _uiState.update { it.copy(version = "v${BuildConfig.VERSION_NAME} ($core)") }
         }
     }

@@ -192,6 +192,11 @@ class HardVpnRepository(private val app: AngApplication) {
         sourceName: String,
     ): SafeServer? {
         val profile = MmkvManager.decodeServerConfig(guid) ?: return null
+        // Public lists hold many of these. A user's own server stays visible in Home, where
+        // connecting explains the reason.
+        if (domain == ConfigDomain.Explore &&
+            lacksRequiredEncryption(profile.configType, profile.security, profile.method, profile.server)
+        ) return null
         val remark = sanitizeName(profile.remarks)
         val countryCode = detectCountryCode(remark)
         val location = countryDisplayName(countryCode).orEmpty()

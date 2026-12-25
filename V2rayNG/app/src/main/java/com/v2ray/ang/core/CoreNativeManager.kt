@@ -2,6 +2,7 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import go.Seq
@@ -17,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Provides initialization protection and unified API for V2Ray core operations.
  */
 object CoreNativeManager {
+    private const val KEY_LIB_VERSION = "core_lib_version"
     private val initialized = AtomicBoolean(false)
 
     /**
@@ -32,6 +34,7 @@ object CoreNativeManager {
                 val assetPath = Utils.userAssetPath(context)
                 val deviceId = Utils.getDeviceIdForXUDPBaseKey()
                 Libv2ray.initCoreEnv(assetPath, deviceId)
+                storeLibVersion()
                 LogUtil.i(AppConfig.TAG, "V2Ray core environment initialized successfully")
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to initialize V2Ray core environment", e)
@@ -54,16 +57,19 @@ object CoreNativeManager {
 
 
     /**
-     * Get V2Ray core version.
+     * Version of the core, or null until a core process has started once.
      *
-     * @return Version string of the V2Ray core
+     * Read from storage on purpose: the UI process runs WireGuard, whose library brings its own Go
+     * runtime, and loading the core there as well aborts the process.
      */
-    fun getLibVersion(): String {
-        return try {
-            Libv2ray.checkVersionX()
+    fun storedLibVersion(): String? =
+        MmkvManager.decodeSettingsString(KEY_LIB_VERSION)?.takeIf { it.isNotBlank() }
+
+    private fun storeLibVersion() {
+        try {
+            MmkvManager.encodeSettings(KEY_LIB_VERSION, Libv2ray.checkVersionX())
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to check V2Ray version", e)
-            "Unknown"
+            LogUtil.e(AppConfig.TAG, "Failed to store the core version", e)
         }
     }
 
