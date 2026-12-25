@@ -20,6 +20,7 @@ class OpenVpnTunnelControllerTest {
 
     private fun controller(
         connectTimeoutMs: Long = 2_000L,
+        answerTimeoutMs: Long = connectTimeoutMs,
         stopTimeoutMs: Long = 2_000L,
         confirmStop: Boolean = true,
         onStart: (OpenVpnSession) -> Unit = { it.onCoreEvent("CONNECTED", false) },
@@ -36,6 +37,7 @@ class OpenVpnTunnelControllerTest {
             },
             now = { System.nanoTime() / 1_000_000 },
             connectTimeoutMs = connectTimeoutMs,
+            answerTimeoutMs = answerTimeoutMs,
             stopTimeoutMs = stopTimeoutMs,
         )
         return created
@@ -64,6 +66,19 @@ class OpenVpnTunnelControllerTest {
         val controller = controller(connectTimeoutMs = 120L) {}
         assertEquals(TunnelState.DOWN, controller.connect(config) { true })
         assertEquals(1, stops)
+    }
+
+    @Test
+    fun onlyAnAnsweringServerGetsTheFullTimeLimit() {
+        val silent = controller(answerTimeoutMs = 100L) { session ->
+            thread { Thread.sleep(400); session.onCoreEvent("CONNECTED", false) }
+        }
+        assertEquals(TunnelState.DOWN, silent.connect(config) { true })
+        val slow = controller(answerTimeoutMs = 100L) { session ->
+            session.onCoreEvent("CONNECTING", false)
+            thread { Thread.sleep(400); session.onCoreEvent("CONNECTED", false) }
+        }
+        assertEquals(TunnelState.UP, slow.connect(config) { true })
     }
 
     @Test

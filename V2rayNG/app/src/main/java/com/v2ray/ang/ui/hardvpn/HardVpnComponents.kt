@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -48,26 +49,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -83,15 +90,15 @@ import java.util.Locale
 /** Page frame: brand background, safe insets, keyboard-aware content and pinned bottom bars. */
 @Composable
 fun HardVpnPage(
-    backdrop: Modifier = Modifier,
+    backdrop: @Composable BoxScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Navy, contentColor = Color.White) {
+        Box(content = backdrop)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(backdrop)
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Top + WindowInsetsSides.Horizontal
@@ -269,6 +276,7 @@ fun PingBadge(
     valueMinWidth: Dp = 0.dp,
     gap: Dp = 13.dp,
     fontSize: TextUnit = 13.sp,
+    showBars: Boolean = true,
 ) {
     val measured = pingMs?.takeIf { it > 0L }
     val spoken = if (measured == null) {
@@ -281,7 +289,7 @@ fun PingBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        SignalBars(pingMs = measured, modifier = Modifier.size(width = 18.dp, height = 13.dp))
+        if (showBars) SignalBars(pingMs = measured, modifier = Modifier.size(width = 18.dp, height = 13.dp))
         Box(Modifier.widthIn(min = valueMinWidth), contentAlignment = Alignment.CenterEnd) {
             NumberText(text = pingLabel(measured), color = pingColor(measured), fontSize = fontSize)
         }
@@ -342,6 +350,43 @@ fun CountryFlagChip(
             DrawIcon(AppIcon.Globe, LightBlue, Modifier.size(size * 0.52f))
         }
     }
+}
+
+private val DragonBadgeDisc = Brush.verticalGradient(listOf(Color(0xFF241216), Color(0xFF0A0A0D)))
+
+/** The WireGuard dragon, a small copy of the big round button. Its profiles have no known country. */
+@Composable
+fun WireGuardBadge(size: Dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .background(DragonBadgeDisc, CircleShape)
+            .border(1.25.dp, Color(0xFFE0303A), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_wireguard_dragon_small),
+            contentDescription = null,
+            modifier = Modifier.size(size * 0.72f),
+        )
+    }
+}
+
+/** "HardVPN" with its second half in the section's colour. */
+@Composable
+fun BrandName(accent: Color, modifier: Modifier = Modifier) {
+    Text(
+        text = buildAnnotatedString {
+            append("Hard")
+            withStyle(SpanStyle(color = accent)) { append("VPN") }
+        },
+        modifier = modifier,
+        color = Color.White,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** One server in any list. Only safe fields are accepted; no technical detail can be shown. */
@@ -458,11 +503,12 @@ fun HardVpnBottomNavigation(
     selected: HardVpnDestination,
     compact: Boolean,
     onSelect: (HardVpnDestination) -> Unit,
+    background: Color = NavigationColor,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(NavigationColor),
+            .background(background),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
@@ -495,7 +541,7 @@ private fun NavigationItem(
     val icon = when (destination) {
         HardVpnDestination.Home -> AppIcon.Home
         HardVpnDestination.ExploreVpn -> AppIcon.Globe
-        HardVpnDestination.WireGuard -> AppIcon.Shield
+        HardVpnDestination.WireGuard -> null
         HardVpnDestination.OpenVpn -> AppIcon.OpenVpn
     }
     val title = stringResource(
@@ -517,33 +563,36 @@ private fun NavigationItem(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 56.dp, height = 29.dp)
+                .size(width = 58.dp, height = 31.dp)
                 .then(
                     if (selected) {
                         Modifier.background(
-                            if (violet) Color(0xFF2C1657) else Color(0xFF12295C),
+                            if (violet) Color(0xFF7B35D8) else Color(0xFF1F5BFF),
                             CircleShape,
                         )
                     } else Modifier
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            DrawIcon(
-                icon = icon,
-                color = when {
-                    !selected -> Muted
-                    violet -> Color(0xFFD7A6FF)
-                    else -> Color(0xFF5FA8FF)
-                },
-                modifier = Modifier.size(21.dp),
-            )
+            val tint = if (selected) Color.White else Muted
+            if (icon != null) {
+                DrawIcon(icon = icon, color = tint, modifier = Modifier.size(21.dp))
+            } else {
+                // One colour like the other icons; the shaded dragon is unreadable at this size.
+                Image(
+                    painter = painterResource(R.drawable.ic_wireguard_dragon_small),
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                    colorFilter = ColorFilter.tint(tint),
+                )
+            }
         }
         Text(
             text = title,
             color = if (selected) Color.White else Muted,
-            fontSize = 11.sp,
-            lineHeight = 17.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -718,6 +767,7 @@ fun PrimaryButton(
     outlined: Boolean = false,
     destructive: Boolean = false,
     sidePadding: Dp = 18.dp,
+    fill: Brush = PrimaryBrush,
 ) {
     val shape = remember { RoundedCornerShape(16.dp) }
     val contentColor = when {
@@ -734,7 +784,7 @@ fun PrimaryButton(
                     !enabled -> Modifier.background(ControlColor)
                     destructive -> Modifier.background(Color(0xFF3A1D26))
                     outlined -> Modifier.border(1.dp, ElectricBlue.copy(alpha = 0.6f), shape)
-                    else -> Modifier.background(PrimaryBrush)
+                    else -> Modifier.background(fill)
                 }
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)

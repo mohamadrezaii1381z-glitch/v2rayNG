@@ -1,14 +1,17 @@
 package com.v2ray.ang.ui.hardvpn
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -24,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
+import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
 
 /**
  * ExploreVPN: a completely independent configuration domain.
@@ -46,30 +50,35 @@ fun ExploreVpnScreen(
     var sortByPing by rememberSaveable { mutableStateOf(true) }
     val servers = state.explore.servers
     val queryKey = remember(query) { searchKey(query.trim()) }
-    val visible = remember(servers, queryKey, sortByPing) {
-        val filtered = if (queryKey.isEmpty()) servers
-        else servers.filter { it.searchIndex.contains(queryKey) }
-        if (sortByPing) {
-            // Best real ping first; unmeasured servers stay at the end, never invented.
-            filtered.sortedWith(
-                compareBy<SafeServer> { !(it.hasMeasuredPing) }
-                    .thenBy { it.pingMs ?: Long.MAX_VALUE }
-            )
-        } else filtered
+    val listState = rememberLazyListState()
+    val touch = remember { ListTouch() }
+    val sorted = rememberSettledOrder(
+        latest = remember(servers, sortByPing) {
+            if (sortByPing) sortedByPing(servers) { it.pingMs } else servers
+        },
+        listState = listState,
+        touch = touch,
+        userRuns = state.ping.userRuns[ConfigDomain.Explore] ?: 0,
+        choice = sortByPing,
+        id = { it.guid },
+    )
+    val visible = remember(sorted, queryKey) {
+        if (queryKey.isEmpty()) sorted else sorted.filter { it.searchIndex.contains(queryKey) }
     }
     val selected = remember(servers, state.selectedExplore) {
         servers.firstOrNull { it.guid == state.selectedExplore }
     }
 
     HardVpnPage(
+        backdrop = { MapStrip() },
         bottomBar = {
             if (servers.isNotEmpty()) {
                 ConnectBar(
                     serverName = selected?.displayName,
                     countryCode = selected?.countryCode,
                     phase = state.phase,
-                    isActive = state.activeDomain == ConfigDomain.Explore &&
-                            !state.tracksInProcessTunnel,
+                    isActive = state.attempt?.let { it.owner == ConnectionOwner.Explore }
+                        ?: (state.activeDomain == ConfigDomain.Explore && !state.tracksInProcessTunnel),
                     onToggle = onConnectToggle,
                 )
             }
@@ -89,12 +98,6 @@ fun ExploreVpnScreen(
                     label = stringResource(R.string.hv_action_refresh),
                     enabled = !state.refreshing,
                     onClick = onRefresh,
-                )
-                HeaderIconButton(
-                    icon = AppIcon.Gauge,
-                    label = stringResource(R.string.hv_action_ping),
-                    enabled = !state.pingRunning && servers.isNotEmpty(),
-                    onClick = onPing,
                 )
                 HeaderIconButton(
                     icon = AppIcon.Layers,
@@ -134,68 +137,82 @@ fun ExploreVpnScreen(
             return@HardVpnPage
         }
 
-        SearchField(
-            query = query,
-            onQueryChange = { query = it },
-            placeholder = stringResource(R.string.hv_search_hint),
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        // The count moves to its own line when long labels leave no room for it.
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 5.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip(
-                    text = stringResource(R.string.hv_sort_ping),
-                    icon = AppIcon.Gauge,
-                    selected = sortByPing,
-                    onClick = { sortByPing = true },
-                )
-                ChoiceChip(
-                    text = stringResource(R.string.hv_sort_default),
-                    icon = null,
-                    selected = !sortByPing,
-                    onClick = { sortByPing = false },
-                )
-            }
-            Text(
-                text = stringResource(
-                    if (queryKey.isEmpty()) R.string.hv_server_count else R.string.hv_search_results,
-                    visible.size,
-                ),
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                maxLines = 1,
+        ListSheet {
+            SearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.hv_search_hint),
+                modifier = Modifier.padding(horizontal = 20.dp),
             )
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        ) {
-            if (visible.isEmpty()) {
-                item(key = "explore-empty-search") {
-                    EmptyState(
-                        icon = AppIcon.Search,
-                        title = stringResource(R.string.hv_empty_search_title),
-                        body = stringResource(R.string.hv_empty_search_body),
+            // The count moves to its own line when long labels leave no room for it.
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 5.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip(
+                        text = stringResource(R.string.hv_sort_ping),
+                        icon = AppIcon.Gauge,
+                        selected = sortByPing,
+                        onClick = { sortByPing = true },
+                    )
+                    ChoiceChip(
+                        text = stringResource(R.string.hv_sort_default),
+                        icon = null,
+                        selected = !sortByPing,
+                        onClick = { sortByPing = false },
                     )
                 }
+                Text(
+                    text = stringResource(
+                        if (queryKey.isEmpty()) R.string.hv_server_count else R.string.hv_search_results,
+                        visible.size,
+                    ),
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 1,
+                )
             }
-            items(items = visible, key = { it.guid }, contentType = { "server" }) { server ->
-                ServerRow(
-                    name = server.displayName,
-                    countryCode = server.countryCode,
-                    selected = server.guid == state.selectedExplore,
-                    onClick = { onSelect(server.guid) },
-                    caption = stringResource(R.string.hv_public_server),
+            Box(Modifier.weight(1f)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().watchTouch(touch),
+                    state = listState,
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = PingFabClearance),
                 ) {
-                    PingBadge(pingMs = server.pingMs, valueMinWidth = PingColumnWidth)
+                    if (visible.isEmpty()) {
+                        item(key = "explore-empty-search") {
+                            EmptyState(
+                                icon = AppIcon.Search,
+                                title = stringResource(R.string.hv_empty_search_title),
+                                body = stringResource(R.string.hv_empty_search_body),
+                            )
+                        }
+                    }
+                    items(items = visible, key = { it.guid }, contentType = { "server" }) { server ->
+                        ServerRow(
+                            name = server.displayName,
+                            countryCode = server.countryCode,
+                            selected = server.guid == state.selectedExplore,
+                            onClick = { onSelect(server.guid) },
+                            caption = stringResource(R.string.hv_public_server),
+                        ) {
+                            PingBadge(pingMs = state.ping.of(server), valueMinWidth = PingColumnWidth)
+                        }
+                    }
                 }
+                PingFab(
+                    progress = state.ping.progressOf(ConfigDomain.Explore),
+                    enabled = !state.isBusy,
+                    onClick = {
+                        // The button promises a sorted list, whichever order was chosen before.
+                        sortByPing = true
+                        onPing()
+                    },
+                )
             }
         }
     }

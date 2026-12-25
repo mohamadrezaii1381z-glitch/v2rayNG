@@ -10,9 +10,8 @@
     <string name="hv_status_connecting">Connecting…</string>
     <string name="hv_status_disconnecting">Disconnecting…</string>
     <string name="hv_status_error">Connection failed</string>
-    <string name="hv_hint_connect">Tap to connect</string>
-    <string name="hv_hint_cancel">Tap to cancel</string>
-    <string name="hv_hint_retry">Tap to try again</string>
+    <string name="hv_hint_tap">Tap the button to connect</string>
+    <string name="hv_hint_wait">This takes a moment</string>
     <string name="hv_action_connect">Connect</string>
     <string name="hv_action_disconnect">Disconnect</string>
     <string name="hv_action_cancel">Cancel</string>
@@ -22,7 +21,8 @@
     <string name="hv_action_ok">OK</string>
     <string name="hv_action_back">Back</string>
     <string name="hv_action_refresh">Refresh servers</string>
-    <string name="hv_action_ping">Test latency</string>
+    <string name="hv_action_ping_sort">Test and sort servers</string>
+    <string name="hv_ping_measuring">Testing servers</string>
     <string name="hv_action_sources">Manage sources</string>
     <string name="hv_action_clear_search">Clear search</string>
     <string name="hv_session_time">Connected for %1$s</string>
@@ -66,7 +66,7 @@
     <string name="hv_updated_minutes">Updated %1$d min ago</string>
     <string name="hv_updated_hours">Updated %1$d h ago</string>
     <string name="hv_updated_days">Updated %1$d d ago</string>
-    <string name="hv_wireguard_subtitle">Free WARP with AmneziaWG</string>
+    <string name="hv_wireguard_profile">WireGuard profile</string>
     <string name="hv_openvpn_subtitle">The server list is updated every day</string>
     <string name="hv_openvpn_empty_body">Download the server list to get started.</string>
     <string name="hv_openvpn_refresh_failed">Update failed. Showing the previous list.</string>
@@ -79,12 +79,12 @@
     <string name="hv_sponsors_empty">No sponsors yet</string>
     <string name="hv_sponsors_body">Sponsors and support links will appear here.</string>
     <string name="hv_selected">Selected</string>
-    <string name="hv_profiles">Profiles</string>
     <string name="hv_sort">Sort</string>
     <string name="hv_last_update">Last update: %1$s</string>
     <string name="hv_server_fastest">Fastest server</string>
-    <string name="hv_server_fastest_short">Fastest</string>
     <string name="hv_server_change">Change</string>
     <string name="hv_recents">Recent servers</string>
     <string name="hv_recents_empty">Servers you connect to will appear here.</string>
+    <string name="hv_action_cancel_connect">Cancel connecting</string>
+    <string name="hv_my_profiles">My profiles</string>
 </resources>

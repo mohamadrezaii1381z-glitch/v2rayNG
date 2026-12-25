@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hardvpn_msg_wg_stop_unconfirmed">The WireGuard tunnel could not be confirmed stopped. Try again.</string>
-    <string name="hardvpn_msg_wg_waiting_handshake">Waiting for first handshake</string>
     <string name="hardvpn_msg_wg_stopped">The WireGuard tunnel stopped</string>
     <string name="hardvpn_msg_service_start_failed">The VPN service could not start</string>
     <string name="hardvpn_msg_select_manual">Select a manual configuration first</string>
-    <string name="hardvpn_msg_select_explore">Select an ExploreVPN server first</string>
-    <string name="hardvpn_msg_auto_no_answer">No Home server answered the latency test. Add or refresh a source, then retry.</string>
-    <string name="hardvpn_msg_select_home">Select a Home server first</string>
+    <string name="hardvpn_msg_auto_no_answer">No server answered. Check your internet and try again.</string>
+    <string name="hardvpn_msg_server_not_encrypted">This server has no encryption, so it cannot be used. Choose another one.</string>
+    <string name="hardvpn_msg_no_servers_yet">No servers yet. Check your internet and update the list.</string>
     <string name="hardvpn_msg_previous_not_stopped">The previous connection did not stop. Try again.</string>
     <string name="hardvpn_msg_service_no_response">No response from the VPN service. Try again.</string>
     <string name="hardvpn_msg_refresh_failed">Refresh failed. Previously imported servers were kept.</string>
@@ -19,7 +18,9 @@
     <string name="hardvpn_msg_source_empty">Source saved, but it returned no usable configuration</string>
     <string name="hardvpn_msg_source_removed">Source removed</string>
     <string name="hardvpn_msg_ping_nothing">Nothing to test yet</string>
-    <string name="hardvpn_msg_ping_running">Testing latency on real servers</string>
+    <string name="hardvpn_msg_ping_disconnect_first">Disconnect the VPN first, then test the servers</string>
+    <string name="hardvpn_msg_ping_offline">No internet connection</string>
+    <string name="hardvpn_msg_ping_no_answer">No server answered. Check your internet and try again.</string>
     <string name="hardvpn_msg_wg_rejected">The AmneziaWG engine rejected this configuration</string>
     <string name="hardvpn_msg_wg_imported">WireGuard profile imported</string>
     <string name="hardvpn_msg_wg_disconnect_first">Disconnect the active WireGuard profile first</string>

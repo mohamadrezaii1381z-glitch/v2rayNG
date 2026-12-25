@@ -17,7 +17,7 @@ import com.v2ray.ang.helper.QRCodeScannerHelper
  * Additional Responsibilities:
  * - Provide file chooser helpers for selecting and creating files.
  * - Provide permission request helpers with callbacks.
- * - Provide QR code scanning helpers with camera permission handling.
+ * - Provide helpers for reading a QR code from an image.
  */
 abstract class HelperBaseComponentActivity : BaseComponentActivity() {
 
@@ -76,7 +76,7 @@ abstract class HelperBaseComponentActivity : BaseComponentActivity() {
     }
 
     /**
-     * Launch QR code scanner with camera permission check.
+     * Let the user pick an image and read the QR code in it. Needs no permission.
      * Convenience method that delegates to qrCodeScanner helper.
      *
      * @param onResult Callback invoked with the scan result string (null if cancelled or failed)

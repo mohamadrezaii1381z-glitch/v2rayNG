@@ -28,6 +28,11 @@ class OpenVpnSession(val config: OpenVpnConfig) {
     var failed = false
         private set
 
+    /** The server sent at least one packet of the handshake. */
+    @Volatile
+    var answered = false
+        private set
+
     @Volatile
     var stopRequested = false
         private set
@@ -44,6 +49,7 @@ class OpenVpnSession(val config: OpenVpnConfig) {
         if (_state.value == OpenVpnSessionState.Ended) return
         if (fatal) failed = true
         when (name) {
+            "CONNECTING" -> answered = true
             "CONNECTED" -> _state.value = OpenVpnSessionState.Connected
             "RECONNECTING", "TRANSPORT_ERROR", "PAUSE" ->
                 if (_state.value == OpenVpnSessionState.Connected) {

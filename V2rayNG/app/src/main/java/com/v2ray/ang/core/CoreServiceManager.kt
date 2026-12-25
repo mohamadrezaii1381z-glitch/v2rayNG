@@ -34,11 +34,14 @@ import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.ProcessFinder
@@ -64,6 +67,12 @@ object CoreServiceManager {
     private var totalProxyDown = 0L
     private var totalDirectUp = 0L
     private var totalDirectDown = 0L
+
+    private const val CORE_STOP_WAIT_MS = 3_000L
+
+    /** Lives as long as the daemon, because closing the core must finish after its service is gone. */
+    private val daemonScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var coreStopJob: Job? = null
 
     /** Tun descriptor the core was started with, null in the proxy only and root run modes. */
     private var currentVpnInterface: ParcelFileDescriptor? = null
@@ -92,19 +101,32 @@ object CoreServiceManager {
     fun getRunningServerName() = currentConfig?.remarks.orEmpty()
 
     /**
+     * Lets a stop in progress finish before a start looks at [isRunning]. A stop is confirmed
+     * before the core has closed its connections, so a connect right after a cancel can arrive
+     * first. Bounded, because services call it on the main thread; waiting there keeps the new
+     * core from starting while the old one still owns the ports.
+     */
+    fun awaitPreviousStop() {
+        val job = coreStopJob ?: return
+        runBlocking { withTimeoutOrNull(CORE_STOP_WAIT_MS) { job.join() } }
+    }
+
+    /**
      * Refer to the official documentation for [registerReceiver](https://developer.android.com/reference/androidx/core/content/ContextCompat#registerReceiver(android.content.Context,android.content.BroadcastReceiver,android.content.IntentFilter,int):
      * `registerReceiver(Context, BroadcastReceiver, IntentFilter, int)`.
      * Starts the V2Ray core service.
      */
     fun startCoreLoop(vpnInterface: ParcelFileDescriptor?): Boolean {
-        if (isRunning()) {
-            LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core already running")
-            return false
-        }
-
         val service = getService()
         if (service == null) {
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: Service is null")
+            return false
+        }
+
+        awaitPreviousStop()
+        if (isRunning()) {
+            LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core already running")
+            MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, "")
             return false
         }
 
@@ -215,7 +237,7 @@ object CoreServiceManager {
         currentVpnInterface = null
 
         if (isRunning()) {
-            CoroutineScope(Dispatchers.IO).launch {
+            coreStopJob = daemonScope.launch {
                 try {
                     coreController.stopLoop()
                 } catch (e: Exception) {
@@ -582,13 +604,18 @@ object CoreServiceManager {
 
                 AppConfig.MSG_QUERY_TRAFFIC -> {
                     // HardVPN: reply with this session's totals, never with configuration data.
-                    if (!isRunning()) return
-                    val totals = trafficTotals()
-                    MessageHelper.sendMsg2UI(
-                        serviceControl.getService(),
-                        AppConfig.MSG_TRAFFIC_RESULT,
-                        "${totals.proxyUp},${totals.proxyDown}"
-                    )
+                    val service = serviceControl.getService()
+                    daemonScope.launch {
+                        // The totals only grow when somebody reads the core's counters.
+                        queryAllOutboundTrafficStats()
+                        if (!isRunning()) return@launch
+                        val totals = trafficTotals()
+                        MessageHelper.sendMsg2UI(
+                            service,
+                            AppConfig.MSG_TRAFFIC_RESULT,
+                            "${totals.proxyUp},${totals.proxyDown}"
+                        )
+                    }
                 }
             }
 

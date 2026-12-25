@@ -20,9 +20,14 @@ import com.v2ray.ang.ui.hardvpn.SourceUi
 import com.v2ray.ang.ui.hardvpn.countryDisplayName
 import com.v2ray.ang.ui.hardvpn.detectCountryCode
 import com.v2ray.ang.util.JsonUtil
+import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.RandomAccessFile
 import java.util.UUID
 
 /**
@@ -53,6 +58,8 @@ class HardVpnRepository(private val app: AngApplication) {
         private const val SELECTED_HOME = "hardvpn_selected_home"
         private const val SELECTED_EXPLORE = "hardvpn_selected_explore"
         private const val SELECTED_MANUAL = "hardvpn_selected_manual"
+        private const val SELECTED_NAME = "hardvpn_selected_name_"
+        private const val HOME_CHOSEN = "hardvpn_home_chosen"
         private const val AUTO_SELECT_HOME = "hardvpn_auto_select_home"
         private const val ACTIVE_DOMAIN = "hardvpn_active_domain"
         private const val TERMS_ACCEPTED_VERSION = "hardvpn_terms_accepted_version"
@@ -62,6 +69,7 @@ class HardVpnRepository(private val app: AngApplication) {
 
         private const val WG_PROFILES = "hardvpn_wg_profiles"
         private const val AUTO_PING_MEASURED_AT = "hardvpn_auto_ping_measured_at"
+        private const val LIST_MEASURED_AT = "hardvpn_list_measured_at_"
         private const val WG_ACTIVE_PROFILE = "hardvpn_wg_active_profile"
         private const val RECENT_SERVERS = "hardvpn_recent_servers"
 
@@ -73,6 +81,11 @@ class HardVpnRepository(private val app: AngApplication) {
             Regex("(?i)\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b"),
         )
         private val WHITESPACE = Regex("\\s+")
+
+        /** Sections filled from subscription links. */
+        private val XRAY_DOMAINS = listOf(ConfigDomain.Home, ConfigDomain.Explore)
+        private const val REFRESH_LOCK = "hardvpn_list_refresh.lock"
+        private val refreshMutex = Mutex()
     }
 
     private fun sourcesKey(domain: ConfigDomain) = "${PREFIX}sources_${domain.storageTag}"
@@ -128,6 +141,7 @@ class HardVpnRepository(private val app: AngApplication) {
                 toSafeServer(guid, domain, source.id, source.name)?.let { servers.add(it) }
             }
         }
+        followSelection(domain, servers)
         DomainSnapshot(sources = sources, servers = servers)
     }
 
@@ -141,7 +155,7 @@ class HardVpnRepository(private val app: AngApplication) {
                 serverCount = MmkvManager.decodeServerList(id).size,
                 lastUpdatedAt = item.lastUpdated,
                 failedLastRefresh = MmkvManager.decodeSettingsBool(sourceFailureKey(id), false),
-                builtIn = id == DonatedServers.EXPLORE_SOURCE_ID,
+                builtIn = isBuiltIn(id),
             )
         }
 
@@ -178,6 +192,11 @@ class HardVpnRepository(private val app: AngApplication) {
         sourceName: String,
     ): SafeServer? {
         val profile = MmkvManager.decodeServerConfig(guid) ?: return null
+        // Public lists hold many of these. A user's own server stays visible in Home, where
+        // connecting explains the reason.
+        if (domain == ConfigDomain.Explore &&
+            lacksRequiredEncryption(profile.configType, profile.security, profile.method, profile.server)
+        ) return null
         val remark = sanitizeName(profile.remarks)
         val countryCode = detectCountryCode(remark)
         val location = countryDisplayName(countryCode).orEmpty()
@@ -219,8 +238,27 @@ class HardVpnRepository(private val app: AngApplication) {
     /** Selects a profile for [domain] and mirrors it into the engine's selected server. */
     fun selectServer(guid: String, domain: ConfigDomain) {
         MmkvManager.encodeSettings(selectedKey(domain), guid)
+        MmkvManager.decodeServerConfig(guid)?.let {
+            MmkvManager.encodeSettings(SELECTED_NAME + domain.storageTag, sanitizeName(it.remarks))
+        }
         MmkvManager.encodeSettings(ACTIVE_DOMAIN, domain.name)
         MmkvManager.setSelectServer(guid)
+    }
+
+    /** A list update gives every server a new id; the selection then moves to the same name. */
+    private fun followSelection(domain: ConfigDomain, servers: List<SafeServer>) {
+        val selected = selectedGuid(domain) ?: return
+        val name = MmkvManager.decodeSettingsString(SELECTED_NAME + domain.storageTag)?.ifBlank { null }
+            ?: recentServers().firstOrNull { it.id == selected }?.name
+        val successor = renumberedServer(selected, name, servers) ?: return
+        MmkvManager.encodeSettings(selectedKey(domain), successor.guid)
+    }
+
+    /** The user chose a Home server, or automatic selection, after the last successful connection. */
+    fun isHomeChosen(): Boolean = MmkvManager.decodeSettingsBool(HOME_CHOSEN, false)
+
+    fun setHomeChosen(chosen: Boolean) {
+        MmkvManager.encodeSettings(HOME_CHOSEN, chosen)
     }
 
     /** Domain that currently owns the engine configuration, if it is still known. */
@@ -289,51 +327,74 @@ class HardVpnRepository(private val app: AngApplication) {
             remarks = displayName,
             url = trimmedUrl,
             enabled = true,
-            autoUpdate = domain == ConfigDomain.Home,
-            updateInterval = 1440L,
+            // ServerListUpdateWorker refreshes it daily.
+            autoUpdate = false,
         )
         runCatching { MmkvManager.encodeSubscription(sourceId, item) }
             .onFailure { return@withContext AddSourceResult.Rejected(localized(R.string.hardvpn_msg_source_save_failed)) }
 
         storeSourceIds(domain, sourceIds(domain) + sourceId)
 
-        val result = refreshSource(sourceId)
-        if (result.failedSources > 0 && result.updatedSources == 0) {
-            // Keep the source so the user can retry; report the failure honestly.
-            return@withContext AddSourceResult.Added(sourceId)
-        }
-        if (domain == ConfigDomain.Home) {
-            runCatching { SubscriptionUpdater.syncOne(app, sourceId) }
-        }
+        // A failed first download keeps the source, so the user can retry.
+        refreshSource(sourceId)
         AddSourceResult.Added(sourceId)
     }
 
     /**
-     * Adds, updates or removes the built-in source of donated servers so that it matches
-     * [DonatedServers], and downloads its first list. Returns true when the stored list changed.
+     * Makes the stored sources match [BuiltInSources] and downloads every list that is missing or
+     * older than a day. Returns the sections whose servers changed.
      */
-    suspend fun syncDonatedSource(): Boolean = withContext(Dispatchers.IO) {
-        val id = DonatedServers.EXPLORE_SOURCE_ID
-        val url = DonatedServers.xrayFeedUrl
-        val ids = sourceIds(ConfigDomain.Explore)
-        if (url == null) {
-            if (id !in ids) return@withContext false
-            removeSource(ConfigDomain.Explore, id)
-            return@withContext true
+    suspend fun syncSources(): Set<ConfigDomain> = withContext(Dispatchers.IO) {
+        val changed = mutableSetOf<ConfigDomain>()
+        XRAY_DOMAINS.forEach { domain ->
+            sourceIds(domain)
+                .filter { isBuiltIn(it) && BuiltInSources.find(it)?.domain != domain }
+                .forEach { removeSource(domain, it); changed += domain }
         }
-        val stored = MmkvManager.decodeSubscription(id)
-        if (stored?.url != url || id !in ids) {
-            MmkvManager.encodeSubscription(
-                id,
-                SubscriptionItem(remarks = "Donated servers", url = url, autoUpdate = true),
-            )
-            storeSourceIds(ConfigDomain.Explore, listOf(id) + ids)
-            // Daily, so that a withdrawn server also leaves devices that never refresh by hand.
-            SubscriptionUpdater.syncOne(app, id)
+        BuiltInSources.xray.forEach { source ->
+            val stored = MmkvManager.decodeSubscription(source.id)
+            val ids = sourceIds(source.domain)
+            if (stored == null || stored.url !in source.urls || stored.remarks != source.name || source.id !in ids) {
+                // Another address is another list, so its age starts again.
+                val lastUpdated = stored?.takeIf { it.url in source.urls }?.lastUpdated ?: -1L
+                MmkvManager.encodeSubscription(
+                    source.id,
+                    (stored ?: SubscriptionItem()).copy(
+                        remarks = source.name,
+                        url = source.urls.first(),
+                        autoUpdate = false,
+                        lastUpdated = lastUpdated,
+                    ),
+                )
+                storeSourceIds(source.domain, listOf(source.id) + (ids - source.id))
+            }
         }
-        if (MmkvManager.decodeServerList(id).isNotEmpty()) return@withContext false
-        refreshSource(id).updatedSources > 0
+        XRAY_DOMAINS.forEach { domain ->
+            sourceIds(domain).forEach { id ->
+                leaveUpstreamUpdater(id)
+                if (isOverdue(id) && refreshSource(id, onlyOverdue = true).updatedSources > 0) changed += domain
+            }
+        }
+        changed
     }
+
+    /** Earlier versions let SubscriptionUpdater refresh the lists; see [ServerListUpdateWorker]. */
+    private fun leaveUpstreamUpdater(sourceId: String) {
+        val item = MmkvManager.decodeSubscription(sourceId)?.takeIf { it.autoUpdate } ?: return
+        MmkvManager.encodeSubscription(sourceId, item.copy(autoUpdate = false))
+        runCatching { SubscriptionUpdater.cancelOne(app, sourceId) }
+            .onFailure { LogUtil.e(AppConfig.TAG, "HardVPN lists: cancel old update failed, source=$sourceId", it) }
+    }
+
+    fun hasOverdueSource(): Boolean = XRAY_DOMAINS.any { domain -> sourceIds(domain).any(::isOverdue) }
+
+    private fun isOverdue(sourceId: String): Boolean {
+        val item = MmkvManager.decodeSubscription(sourceId) ?: return false
+        return isListOverdue(item.lastUpdated, System.currentTimeMillis(), MmkvManager.decodeServerList(sourceId).size)
+    }
+
+    private fun isBuiltIn(sourceId: String): Boolean =
+        sourceId == DonatedServers.EXPLORE_SOURCE_ID || sourceId.startsWith(BuiltInSources.ID_PREFIX)
 
     fun renameSource(domain: ConfigDomain, sourceId: String, newName: String) {
         if (!sourceIds(domain).contains(sourceId)) return
@@ -385,21 +446,31 @@ class HardVpnRepository(private val app: AngApplication) {
         )
     }
 
-    private fun refreshSource(sourceId: String): RefreshReport {
+    /** One download at a time, also between the app and the daily update in its own process. */
+    private suspend fun refreshSource(sourceId: String, onlyOverdue: Boolean = false): RefreshReport =
+        refreshMutex.withLock {
+            withContext(Dispatchers.IO) {
+                RandomAccessFile(File(app.filesDir, REFRESH_LOCK), "rw").use { file ->
+                    file.channel.lock().use {
+                        if (onlyOverdue && !isOverdue(sourceId)) RefreshReport() else downloadSource(sourceId)
+                    }
+                }
+            }
+        }
+
+    private fun downloadSource(sourceId: String): RefreshReport {
         val item = MmkvManager.decodeSubscription(sourceId)
             ?: return RefreshReport(requestedSources = 1, failedSources = 1)
-        val result = runCatching {
-            AngConfigManager.updateConfigViaSub(SubscriptionCache(sourceId, item))
-        }.getOrNull()
+        // The address that worked last comes first; the others are for networks that block it.
+        val urls = BuiltInSources.find(sourceId)?.urls?.sortedByDescending { it == item.url } ?: listOf(item.url)
+        val result = urls.firstNotNullOfOrNull { url ->
+            AngConfigManager.updateConfigViaSub(SubscriptionCache(sourceId, item.copy(url = url)))
+                .takeIf { it.successCount > 0 }
+        }
 
-        val success = result != null && result.successCount > 0
-        MmkvManager.encodeSettings(sourceFailureKey(sourceId), !success)
-        return if (success) {
-            RefreshReport(
-                requestedSources = 1,
-                updatedSources = 1,
-                importedConfigs = result?.configCount ?: 0,
-            )
+        MmkvManager.encodeSettings(sourceFailureKey(sourceId), result == null)
+        return if (result != null) {
+            RefreshReport(requestedSources = 1, updatedSources = 1, importedConfigs = result.configCount)
         } else {
             RefreshReport(requestedSources = 1, failedSources = 1)
         }
@@ -516,10 +587,6 @@ class HardVpnRepository(private val app: AngApplication) {
     // Engine configuration helpers
     // ------------------------------------------------------------------
 
-    /** Profile ids of one source, used for bounded ping batches. */
-    fun guidsOf(sourceId: String): List<String> =
-        MmkvManager.decodeServerList(sourceId).toList()
-
     /** Returns the fastest server with a real measured ping, if any. */
     suspend fun fastestMeasured(domain: ConfigDomain): SafeServer? =
         load(domain).servers
@@ -531,6 +598,14 @@ class HardVpnRepository(private val app: AngApplication) {
 
     fun setAutoPingMeasuredAt(atMillis: Long) {
         MmkvManager.encodeSettings(AUTO_PING_MEASURED_AT, atMillis)
+    }
+
+    /** When the list of [domain] was last measured as a whole, 0 for never. */
+    fun listMeasuredAt(domain: ConfigDomain): Long =
+        MmkvManager.decodeSettingsLong(LIST_MEASURED_AT + domain.storageTag, 0L)
+
+    fun setListMeasuredAt(domain: ConfigDomain, atMillis: Long) {
+        MmkvManager.encodeSettings(LIST_MEASURED_AT + domain.storageTag, atMillis)
     }
 
     /** Forgets earlier results, so every value read afterwards comes from the next test. */

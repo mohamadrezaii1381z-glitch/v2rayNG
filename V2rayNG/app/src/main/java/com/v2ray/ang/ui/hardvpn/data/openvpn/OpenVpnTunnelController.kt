@@ -22,6 +22,8 @@ internal class OpenVpnTunnelController(
     private val stopService: () -> Unit,
     private val now: () -> Long,
     private val connectTimeoutMs: Long = 30_000L,
+    /** A server that sent nothing by then is unreachable; the user should not wait longer. */
+    private val answerTimeoutMs: Long = 8_000L,
     private val stopTimeoutMs: Long = 8_000L,
 ) {
     private val lock = ReentrantLock()
@@ -48,9 +50,10 @@ internal class OpenVpnTunnelController(
             session = null
             throw e
         }
-        val deadline = now() + connectTimeoutMs
+        val startedAt = now()
         while (started.state.value == OpenVpnSessionState.Starting && !started.failed &&
-            isWanted() && now() < deadline
+            isWanted() &&
+            now() - startedAt < (if (started.answered) connectTimeoutMs else answerTimeoutMs)
         ) {
             Thread.sleep(POLL_MS)
         }

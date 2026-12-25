@@ -21,11 +21,14 @@ import kotlin.concurrent.write
  *
  * @param createBackend called at most once, on the first start. Loading the native library is
  *   therefore skipped for users who never start a WireGuard tunnel.
+ * @param awaitEndpoints blocks until the server names are resolved; false when they are not or
+ *   the start is no longer wanted. It runs inside the transition, so queries answer UNKNOWN.
  * @param awaitServiceStopped blocks until the backend's VpnService is gone after a teardown.
  */
 internal class WireGuardTunnelController(
     private val tunnel: Tunnel,
     private val createBackend: () -> Backend,
+    private val awaitEndpoints: (Config, isWanted: () -> Boolean) -> Boolean = { _, _ -> true },
     private val awaitServiceStopped: () -> Unit,
 ) {
     private val lock = ReentrantReadWriteLock()
@@ -39,6 +42,10 @@ internal class WireGuardTunnelController(
      */
     fun connect(config: Config, isWanted: () -> Boolean): TunnelState = lock.write {
         if (!isWanted()) return@write query(backend)
+        if (!awaitEndpoints(config, isWanted)) {
+            check(!isWanted()) { "server name could not be resolved" }
+            return@write query(backend)
+        }
         val active = backend ?: createBackend().also { backend = it }
         active.setState(tunnel, Tunnel.State.UP, config)
         if (!isWanted()) takeDown(active)

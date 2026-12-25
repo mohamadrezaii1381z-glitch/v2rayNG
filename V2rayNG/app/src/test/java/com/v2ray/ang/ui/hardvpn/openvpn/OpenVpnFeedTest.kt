@@ -7,10 +7,14 @@ import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRefreshDecision
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRejection
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSanitizeResult
 import com.v2ray.ang.ui.hardvpn.data.openvpn.decideOpenVpnRefresh
+import com.v2ray.ang.ui.hardvpn.data.openvpn.isOpenVpnListOverdue
+import com.v2ray.ang.ui.hardvpn.data.openvpn.refreshOpenVpnByRoutes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.File
+import java.io.IOException
 import java.util.Base64
 
 class OpenVpnFeedTest {
@@ -37,6 +41,46 @@ class OpenVpnFeedTest {
     private fun row(host: String, score: Int, message: String = "", config: String = ovpn(host)) =
         "h,$host,$score,9,100,Japan,JP,1,1,1,1,2weeks,op,$message," +
             Base64.getEncoder().encodeToString(config.toByteArray())
+
+    @Test
+    fun blockedOrFakeRouteFallsBackToTheNext() {
+        val failed = mutableListOf<String>()
+        val decision = refreshOpenVpnByRoutes(
+            routes = listOf("refused", "block page", "good", "unused"),
+            onFailure = { route, _ -> failed += route },
+        ) { route ->
+            when (route) {
+                "refused" -> throw IOException()
+                "block page" -> "<html>blocked</html>"
+                "good" -> csv(row("203.0.113.5", 1))
+                else -> error("must not be tried")
+            }
+        }
+        assertEquals(1, (decision as OpenVpnRefreshDecision.Replace).servers.size)
+        assertEquals(listOf("refused", "block page"), failed)
+    }
+
+    @Test
+    fun starterListOfTestBuildsIsUsable() {
+        val feed = OpenVpnFeedParser.parse(File("src/testServers/assets/openvpn_vpngate.csv").readText())
+        assertTrue(feed.servers.size > 50)
+        assertEquals(0, feed.rejected)
+    }
+
+    @Test
+    fun listIsOverdueAfterADayOrAClockChange() {
+        val day = 24 * 60 * 60_000L
+        assertTrue(isOpenVpnListOverdue(0L, 10 * day))
+        assertFalse(isOpenVpnListOverdue(10 * day, 10 * day + day / 2))
+        assertTrue(isOpenVpnListOverdue(10 * day, 11 * day))
+        assertTrue(isOpenVpnListOverdue(10 * day, 9 * day))
+    }
+
+    @Test
+    fun noUsableRouteKeepsThePreviousList() {
+        val decision = refreshOpenVpnByRoutes(listOf(1, 0)) { throw IOException() }
+        assertEquals(OpenVpnRefreshDecision.KeepPrevious, decision)
+    }
 
     @Test
     fun keepsEndpointAndServerCertificate() {

@@ -108,6 +108,26 @@ class WireGuardTunnelControllerTest {
     }
 
     @Test
+    fun anUnresolvedServerNeverReachesTheBackend() {
+        var wanted = true
+        val controller = WireGuardTunnelController(
+            tunnel,
+            createBackend = { throw AssertionError("backend must not be created") },
+            awaitEndpoints = { _, _ -> false },
+        ) { serviceStops++ }
+        assertThrows(IllegalStateException::class.java) { controller.connect(config) { wanted } }
+        assertEquals(TunnelState.DOWN, controller.state())
+
+        val cancelled = WireGuardTunnelController(
+            tunnel,
+            createBackend = { throw AssertionError("backend must not be created") },
+            awaitEndpoints = { _, _ -> wanted = false; false },
+        ) { serviceStops++ }
+        assertEquals(TunnelState.DOWN, cancelled.connect(config) { wanted })
+        assertEquals(0, serviceStops)
+    }
+
+    @Test
     fun startCancelledWhileRunningIsReverted() {
         var wanted = true
         val backend = FakeBackend { wanted = false }

@@ -13,27 +13,29 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.util.LogUtil
 import java.util.concurrent.TimeUnit
 
-/** Refreshes the OpenVPN lists once a day while the device is online. */
+/** Keeps the OpenVPN lists at most about a day old, also when the app is never opened. */
 class OpenVpnUpdateWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val report = OpenVpnRepository(applicationContext).refresh()
+        val report = OpenVpnRepository(applicationContext).refresh(overdueOnly = true)
         LogUtil.i(
             AppConfig.TAG,
             "OpenVPN daily refresh: updated=${report.updatedSources} failed=${report.failedSources}"
         )
-        val nothingUpdated = report.failedSources > 0 && report.updatedSources == 0
-        return if (nothingUpdated && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
+        return if (report.failedSources > 0 && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
     }
 
     companion object {
         private const val WORK_NAME = "hardvpn_openvpn_daily_update"
         private const val MAX_RETRIES = 3
 
-        /** Idempotent: an existing schedule is kept, so calling this on every launch is safe. */
+        /** More often than daily, so one missed run does not cost a day. Fresh lists are skipped. */
+        private const val CHECK_HOURS = 6L
+
+        /** Idempotent: an existing schedule keeps its timing, so calling this on every launch is safe. */
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<OpenVpnUpdateWorker>(1, TimeUnit.DAYS)
+            val request = PeriodicWorkRequestBuilder<OpenVpnUpdateWorker>(CHECK_HOURS, TimeUnit.HOURS)
                 .setConstraints(
                     Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
                 )
@@ -41,7 +43,8 @@ class OpenVpnUpdateWorker(context: Context, params: WorkerParameters) :
                 .build()
             RemoteWorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                // Not KEEP: earlier versions scheduled one check a day.
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request,
             )
         }

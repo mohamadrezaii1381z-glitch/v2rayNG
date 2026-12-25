@@ -77,6 +77,23 @@ data class DomainSnapshot(
 }
 
 /**
+ * Latency run of the server lists. [live] holds the results of the newest run, negative for no
+ * answer; rows show them at once while the order of a list only changes after the run.
+ */
+data class PingUiState(
+    val domain: ConfigDomain? = null,
+    val progress: Float = 0f,
+    val live: Map<String, Long> = emptyMap(),
+    /** Finished runs per list that the user asked for. */
+    val userRuns: Map<ConfigDomain, Int> = emptyMap(),
+) {
+    /** Share of tested servers while [list] is measured, null otherwise. */
+    fun progressOf(list: ConfigDomain): Float? = progress.takeIf { domain == list }
+
+    fun of(server: SafeServer): Long? = live[server.guid] ?: server.pingMs
+}
+
+/**
  * Result of one refresh wave. [failureCount] is reported honestly per source and
  * never causes previously imported configurations to be discarded.
  */
@@ -113,9 +130,18 @@ data class OpenVpnUiState(
     val selectedServerId: String? = null,
     val activeServerId: String? = null,
     val lastUpdatedAt: Long = 0L,
+    /** Last update of the list that waits longest. */
+    val oldestUpdateAt: Long = 0L,
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val refreshFailed: Boolean = false,
+    /** Milliseconds by server id, measured by this device since the app started. */
+    val pings: Map<String, Long> = emptyMap(),
+    /** Servers whose last connection attempt failed within the last hours. */
+    val failedIds: Set<String> = emptySet(),
+    val pingRunning: Boolean = false,
+    /** Share of the servers that answered the running test. */
+    val pingProgress: Float = 0f,
 )
 
 /** Safe WireGuard profile projection: a name and metadata, never keys, endpoints or config text. */

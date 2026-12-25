@@ -69,6 +69,9 @@ class WireGuardEngine private constructor(context: Context) : ExclusiveTunnel {
     private val controller = WireGuardTunnelController(
         tunnel = tunnel,
         createBackend = { GoBackend(appContext) },
+        awaitEndpoints = EndpointResolver<Config> { config ->
+            config.peers.all { peer -> peer.endpoint.map { it.resolved.isPresent }.orElse(true) }
+        }::await,
         awaitServiceStopped = ::awaitBackendServiceStopped,
     )
 
@@ -224,7 +227,7 @@ class WireGuardEngine private constructor(context: Context) : ExclusiveTunnel {
         }
 
         /** Handshake poll cadence while waiting for the first server response. */
-        private const val HANDSHAKE_POLL_INTERVAL_MS = 500L
+        private const val HANDSHAKE_POLL_INTERVAL_MS = 150L
 
         /**
          * Maps a backend state query to [TunnelState]. Any exception from the

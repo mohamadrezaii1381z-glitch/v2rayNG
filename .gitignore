@@ -31,6 +31,9 @@ V2rayNG/app/libs
 # Ignore signing properties
 signing.properties
 
+# Ignore the publisher's own server lists
+V2rayNG/hardvpn-servers.properties
+
 # Ignore shared object files
 *.so
 

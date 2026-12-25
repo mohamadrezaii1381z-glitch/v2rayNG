@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hardvpn_msg_wg_stop_unconfirmed">قطع شدن تونل WireGuard تأیید نشد. دوباره تلاش کنید.</string>
-    <string name="hardvpn_msg_wg_waiting_handshake">در انتظار اولین پاسخ سرور</string>
     <string name="hardvpn_msg_wg_stopped">تونل WireGuard قطع شد</string>
     <string name="hardvpn_msg_service_start_failed">سرویس VPN شروع نشد</string>
     <string name="hardvpn_msg_select_manual">ابتدا یک پیکربندی دستی انتخاب کنید</string>
-    <string name="hardvpn_msg_select_explore">ابتدا یک سرور ExploreVPN انتخاب کنید</string>
-    <string name="hardvpn_msg_auto_no_answer">هیچ سروری در Home به تست سرعت پاسخ نداد. یک منبع اضافه یا به‌روز کنید و دوباره تلاش کنید.</string>
-    <string name="hardvpn_msg_select_home">ابتدا یک سرور Home انتخاب کنید</string>
+    <string name="hardvpn_msg_auto_no_answer">هیچ سروری پاسخ نداد. اینترنت را بررسی کنید و دوباره بزنید.</string>
+    <string name="hardvpn_msg_server_not_encrypted">این سرور رمزنگاری ندارد و قابل استفاده نیست. سرور دیگری انتخاب کنید.</string>
+    <string name="hardvpn_msg_no_servers_yet">هنوز سروری نیست. اینترنت را بررسی و فهرست را به‌روز کنید.</string>
     <string name="hardvpn_msg_previous_not_stopped">اتصال قبلی قطع نشد. دوباره تلاش کنید.</string>
     <string name="hardvpn_msg_service_no_response">سرویس VPN پاسخ نداد. دوباره تلاش کنید.</string>
     <string name="hardvpn_msg_refresh_failed">به‌روزرسانی انجام نشد. سرورهای قبلی حفظ شدند.</string>
@@ -19,7 +18,9 @@
     <string name="hardvpn_msg_source_empty">منبع ذخیره شد، ولی پیکربندی قابل استفاده‌ای نداشت</string>
     <string name="hardvpn_msg_source_removed">منبع حذف شد</string>
     <string name="hardvpn_msg_ping_nothing">هنوز سروری برای تست نیست</string>
-    <string name="hardvpn_msg_ping_running">در حال تست سرعت پاسخ سرورها</string>
+    <string name="hardvpn_msg_ping_disconnect_first">برای تست سرورها، اول اتصال VPN را قطع کنید</string>
+    <string name="hardvpn_msg_ping_offline">اینترنت وصل نیست</string>
+    <string name="hardvpn_msg_ping_no_answer">هیچ سروری پاسخ نداد. اینترنت را بررسی کنید و دوباره بزنید.</string>
     <string name="hardvpn_msg_wg_rejected">موتور AmneziaWG این پیکربندی را نپذیرفت</string>
     <string name="hardvpn_msg_wg_imported">پروفایل WireGuard وارد شد</string>
     <string name="hardvpn_msg_wg_disconnect_first">ابتدا پروفایل فعال WireGuard را قطع کنید</string>

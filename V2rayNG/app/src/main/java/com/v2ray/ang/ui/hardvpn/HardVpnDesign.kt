@@ -23,11 +23,14 @@ import java.util.Locale
  */
 
 val Navy = Color(0xFF030816)
-val NavigationColor = Color(0xFF060D20)
+val NavigationColor = Color(0xFF080F24)
 val CardColor = Color(0xFF0C1530)
 val SelectedCardColor = Color(0xFF10224F)
 val ControlColor = Color(0xFF0E1934)
 val Hairline = Color(0x14FFFFFF)
+
+/** Card on a map page sheet: a light veil, so it suits the blue and the violet sheet. */
+val SheetCard = Color(0x0FFFFFFF)
 val Muted = Color(0xFF98A8C8)
 val ElectricBlue = Color(0xFF1A5CFF)
 val BrandCyan = Color(0xFF17C8FF)
@@ -43,7 +46,7 @@ val CardBorder = BorderStroke(1.dp, Hairline)
 val DownloadAccent = BrandCyan
 val UploadAccent = Color(0xFF8FA6FF)
 
-val PrimaryBrush = Brush.horizontalGradient(listOf(Color(0xFF1246FF), Color(0xFF0A8DFF)))
+val PrimaryBrush = Brush.horizontalGradient(listOf(Color(0xFF1450FF), Color(0xFF0FA3FF)))
 
 /** Covers Latin and Persian/Arabic; other scripts fall back to the system font per glyph. */
 val HardVpnFont = FontFamily(
@@ -81,7 +84,7 @@ fun HardVpnTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = HardVpnColors, typography = HardVpnTypography, content = content)
 }
 
-/** Power button animation timings, kept from the design source. */
+/** Duration of a connection colour change, and of one turn of the connecting arc. */
 const val POWER_COLOR_MS = 600
 const val RING_ROTATION_MS = 1_400
 

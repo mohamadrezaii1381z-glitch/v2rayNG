@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_about_modified">HardVPN نسخهٔ تغییریافتهٔ v2rayNG است و از نوامبر ۲۰۲۶ تغییر کرده است.</string>
+    <string name="hv_about_gpl">این برنامه نرم‌افزار آزاد با مجوز GNU GPL نسخهٔ ۳ است. طبق این مجوز می‌توانید از آن استفاده کنید، کدش را ببینید، آن را به دیگران بدهید و تغییرش دهید. برنامه هیچ ضمانتی ندارد.</string>
+    <string name="hv_about_independent">HardVPN پروژه‌ای مستقل است. پروژه‌هایی که در بخش مجوزها آمده‌اند آن را نساخته‌اند و تأیید نکرده‌اند.</string>
+    <string name="hv_about_upstream">پروژهٔ اصلی: v2rayNG</string>
+    <string name="hv_licenses_base">پایهٔ برنامه</string>
+    <string name="hv_licenses_engines">موتورهای VPN</string>
+    <string name="hv_licenses_data">داده‌ها، فونت‌ها و تصویرها</string>
+    <string name="hv_licenses_libraries">کتابخانه‌ها</string>
+</resources>

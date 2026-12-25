@@ -12,10 +12,13 @@ object EngineStopPolicy {
     enum class Decision { Stopped, Retry, TimedOut }
 
     /** How long an unanswered stop is repeated while a start may still be on its way. */
-    const val START_GRACE_MS = 5_000L
+    const val START_GRACE_MS = 3_000L
 
-    /** Upper bound for the daemon to confirm a stop. */
-    const val STOP_TIMEOUT_MS = 10_000L
+    /**
+     * Upper bound for the daemon to confirm a stop, which normally takes a fraction of a second.
+     * After it the daemon's process is ended, so waiting longer would gain nothing.
+     */
+    const val STOP_TIMEOUT_MS = 2_500L
 
     /** A start that is confirmed this long after it was cancelled is still the cancelled one. */
     const val CANCELLED_START_WINDOW_MS = 30_000L
@@ -25,7 +28,7 @@ object EngineStopPolicy {
      * @param startUnconfirmed a start was requested and the daemon never confirmed or refused it
      */
     fun decide(handled: Boolean?, startUnconfirmed: Boolean, waitedMs: Long): Decision = when {
-        handled == false && (!startUnconfirmed || waitedMs >= START_GRACE_MS) -> Decision.Stopped
+        handled == false -> if (!startUnconfirmed || waitedMs >= START_GRACE_MS) Decision.Stopped else Decision.Retry
         waitedMs >= STOP_TIMEOUT_MS -> Decision.TimedOut
         else -> Decision.Retry
     }
