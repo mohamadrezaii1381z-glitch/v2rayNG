@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,8 +40,8 @@ import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 import kotlinx.coroutines.delay
 
-private val FlagMarkerDiameter = 100.dp
-private val EmblemMarkerDiameter = 132.dp
+/** The same for a flag and an emblem, so another server never moves the page. */
+private val MarkerDiameter = 116.dp
 
 /**
  * Home screen: one decision (connect), the server it will use and where that server is. Every
@@ -79,7 +81,7 @@ fun HomeScreen(
         destination = state.destination,
         onDestination = onDestination,
         header = { BrandHeader(BrandCyan) { PremiumPill(onPremiumClick) } },
-        markerDiameter = if (code != null) FlagMarkerDiameter else EmblemMarkerDiameter,
+        markerDiameter = MarkerDiameter,
         marker = { diameter ->
             if (code != null) {
                 FlagMarker(code, state.phase, isResumed, diameter, onToggleConnection)
@@ -104,7 +106,7 @@ fun HomeScreen(
         },
     ) {
         ConnectionStatus(state.phase, state.sessionStartedAt, state.statusMessage)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         ServerCard(server, country, state.autoSelect, onServerCardClick)
         Spacer(Modifier.height(12.dp))
         ConnectAction(phase = state.phase, onClick = onToggleConnection)
@@ -174,14 +176,16 @@ private fun ServerCard(server: HomeServer?, country: String?, autoSelect: Boolea
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // On the narrowest screens the ping moves below the label instead of cutting it.
-            FlowRow(
+            // Always one line, even without a label or ping, so every server gives the same card.
+            Row(
+                modifier = Modifier.height(with(LocalDensity.current) { 20.sp.toDp() }),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
+                        modifier = Modifier.weight(1f, fill = false),
                         color = Muted,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
@@ -189,7 +193,15 @@ private fun ServerCard(server: HomeServer?, country: String?, autoSelect: Boolea
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (server?.pingMs != null) PingBadge(pingMs = server.pingMs, gap = 6.dp, fontSize = 13.sp)
+                if (server?.pingMs != null) {
+                    PingBadge(
+                        pingMs = server.pingMs,
+                        gap = 6.dp,
+                        fontSize = 13.sp,
+                        // The narrowest phones need the room for the label.
+                        showBars = LocalConfiguration.current.screenWidthDp >= 350,
+                    )
+                }
             }
         }
         Text(
@@ -222,6 +234,10 @@ private fun LiveSpeed(icon: AppIcon, @StringRes label: Int, accent: Color, bytes
     }
 }
 
+private val RecentSymbolSize = 46.dp
+private val RecentTitleLine = 22.sp
+private val RecentDetailLine = 23.sp
+
 /** Servers that connected before, each one tap away. */
 @Composable
 private fun ColumnScope.RecentServers(state: HardVpnUiState, onSelect: (HomeServer) -> Unit) {
@@ -233,22 +249,29 @@ private fun ColumnScope.RecentServers(state: HardVpnUiState, onSelect: (HomeServ
         text = stringResource(R.string.hv_recents),
         modifier = Modifier.align(Alignment.Start).padding(top = 15.dp, bottom = 4.dp),
     )
+    // As high as the tiles, so the first connection does not resize the page.
+    val height = RecentSymbolSize + 14.dp + with(LocalDensity.current) { RecentTitleLine.toDp() + RecentDetailLine.toDp() }
     if (recents.isEmpty()) {
-        Text(
-            text = stringResource(R.string.hv_recents_empty),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(height)
                 .background(SheetCard, CardShape)
-                .padding(horizontal = 16.dp, vertical = 20.dp),
-            color = Muted,
-            fontSize = 13.sp,
-            lineHeight = 21.sp,
-            textAlign = TextAlign.Center,
-        )
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.hv_recents_empty),
+                color = Muted,
+                fontSize = 13.sp,
+                lineHeight = 21.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
         return
     }
     val countries = recents.map { countryName(it.countryCode) }
-    Row {
+    Row(Modifier.height(height)) {
         recents.forEachIndexed { index, server ->
             // Two servers of one country are told apart by their own names.
             val country = countries[index]?.takeIf { name -> countries.count { it == name } == 1 }
@@ -281,18 +304,18 @@ private fun RecentTile(
             .padding(horizontal = 3.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ServerSymbol(server, size = 46.dp)
+        ServerSymbol(server, size = RecentSymbolSize)
         Text(
             text = title,
             modifier = Modifier.padding(top = 4.dp),
             color = Color.White,
             fontSize = 14.sp,
-            lineHeight = 21.sp,
+            lineHeight = RecentTitleLine,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Box(Modifier.heightIn(min = 20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             when (server.kind) {
                 RecentKind.Home, RecentKind.Explore -> {
                     val ping = server.pingMs?.takeIf { it > 0L }

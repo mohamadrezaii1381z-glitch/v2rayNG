@@ -39,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
@@ -265,7 +266,14 @@ private fun ListBanner(text: String, icon: AppIcon, accent: Color, textColor: Co
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         DrawIcon(icon, accent, Modifier.size(18.dp), strokeWidth = 2f)
-        Text(text = text, color = textColor, fontSize = 12.sp, lineHeight = 18.sp)
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

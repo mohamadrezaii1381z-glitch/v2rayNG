@@ -9,6 +9,8 @@
     <string name="hv_status_connecting">در حال اتصال…</string>
     <string name="hv_status_disconnecting">در حال قطع اتصال…</string>
     <string name="hv_status_error">اتصال ناموفق بود</string>
+    <string name="hv_hint_tap">برای اتصال، دکمه را بزنید</string>
+    <string name="hv_hint_wait">چند لحظه صبر کنید</string>
     <string name="hv_action_connect">اتصال</string>
     <string name="hv_action_disconnect">قطع اتصال</string>
     <string name="hv_action_cancel">لغو</string>
