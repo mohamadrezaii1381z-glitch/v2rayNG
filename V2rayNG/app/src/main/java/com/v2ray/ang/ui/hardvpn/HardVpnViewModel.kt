@@ -1905,18 +1905,21 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     private fun startOpenVpnPing(automatic: Boolean = false) {
         if (openVpnPingJob != null) return
-        updateOpenVpn { it.copy(pingRunning = true) }
+        updateOpenVpn { it.copy(pingRunning = true, pingProgress = 0f) }
         openVpnPingJob = viewModelScope.launch {
             val previous = _uiState.value.openVpn.pings
             val measured = HashMap<String, Long>()
             var publishedAt = 0L
-            openVpnLatencyProbe.measure(openVpnRepository.probeTargets(), ::mayMeasureOpenVpn).collect { (id, ms) ->
+            val targets = openVpnRepository.probeTargets()
+            openVpnLatencyProbe.measure(targets, ::mayMeasureOpenVpn).collect { (id, ms) ->
                 measured[id] = ms
                 // Answers arrive in bursts; one list update per burst keeps scrolling smooth.
                 val now = SystemClock.elapsedRealtime()
                 if (now - publishedAt >= PING_PUBLISH_INTERVAL_MS) {
                     publishedAt = now
-                    updateOpenVpn { it.copy(pings = previous + measured) }
+                    updateOpenVpn {
+                        it.copy(pings = previous + measured, pingProgress = measured.size.toFloat() / targets.size)
+                    }
                 }
             }
             openVpnPingJob = null

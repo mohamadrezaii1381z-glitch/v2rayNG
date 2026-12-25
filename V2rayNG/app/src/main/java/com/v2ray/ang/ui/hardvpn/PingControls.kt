@@ -57,17 +57,12 @@ private val FabShape = RoundedCornerShape(21.dp)
 
 /**
  * Large lightning button that measures and sorts a server list. It sits at the bottom right in
- * both reading directions. [progress] is the share of tested servers, null when it is not known.
+ * both reading directions. [progress] is the share of servers that answered, null while idle.
  */
 @Composable
-fun BoxScope.PingFab(
-    progress: Float?,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    running: Boolean = progress != null,
-) {
+fun BoxScope.PingFab(progress: Float?, enabled: Boolean, onClick: () -> Unit) {
     val label = stringResource(R.string.hv_action_ping_sort)
-    val measuring = stringResource(R.string.hv_ping_measuring)
+    val running = stringResource(R.string.hv_ping_measuring)
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val shown = animateFloatAsState(progress ?: 0f, tween(400), label = "pingProgress")
@@ -83,19 +78,16 @@ fun BoxScope.PingFab(
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = Color.White),
-                enabled = enabled && !running,
+                enabled = enabled && progress == null,
                 role = Role.Button,
                 onClick = onClick,
             )
             .semantics {
                 contentDescription = label
-                if (running) stateDescription = measuring
+                if (progress != null) stateDescription = running
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (running && progress == null) {
-            ConnectingArc(color = Color.White, rotating = true, modifier = Modifier.size(46.dp))
-        }
         Canvas(Modifier.size(46.dp)) {
             if (progress != null) {
                 val width = 3.5.dp.toPx()
@@ -105,7 +97,7 @@ fun BoxScope.PingFab(
                 drawArc(Color.White.copy(alpha = 0.28f), 0f, 360f, false, topLeft, arc, style = style)
                 drawArc(Color.White, -90f, 360f * shown.value.coerceIn(0.03f, 1f), false, topLeft, arc, style = style)
             }
-            val scale = size.width * (if (running) 0.5f else 0.76f) / 24f
+            val scale = size.width * (if (progress == null) 0.76f else 0.5f) / 24f
             val left = center.x - 12f * scale
             val top = center.y - 12f * scale
             val bolt = Path().apply {

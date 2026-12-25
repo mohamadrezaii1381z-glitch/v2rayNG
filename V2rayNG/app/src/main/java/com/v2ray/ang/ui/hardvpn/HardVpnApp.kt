@@ -220,6 +220,7 @@ fun HardVpnApp(
                         onSelect = { viewModel.selectOpenVpnServer(it) },
                         pings = openVpn.pings,
                         pingRunning = openVpn.pingRunning,
+                        pingProgress = openVpn.pingProgress,
                         onPing = { viewModel.pingOpenVpn() },
                         onRefresh = { viewModel.refreshOpenVpn() },
                         onConnectToggle = {

@@ -136,6 +136,8 @@ data class OpenVpnUiState(
     /** Milliseconds by server id, measured by this device since the app started. */
     val pings: Map<String, Long> = emptyMap(),
     val pingRunning: Boolean = false,
+    /** Share of the servers that answered the running test. */
+    val pingProgress: Float = 0f,
 )
 
 /** Safe WireGuard profile projection: a name and metadata, never keys, endpoints or config text. */

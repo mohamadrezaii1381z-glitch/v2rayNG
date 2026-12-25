@@ -83,6 +83,7 @@ fun OpenVpnScreen(
     refreshFailed: Boolean,
     pings: Map<String, Long>,
     pingRunning: Boolean,
+    pingProgress: Float,
     onPing: () -> Boolean,
     onSelect: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -243,8 +244,7 @@ fun OpenVpnScreen(
                     }
                 }
                 PingFab(
-                    progress = null,
-                    running = pingRunning,
+                    progress = pingProgress.takeIf { pingRunning },
                     enabled = phase != ConnectionPhase.Connecting && phase != ConnectionPhase.Disconnecting,
                     onClick = { sortRequested = onPing() },
                 )
