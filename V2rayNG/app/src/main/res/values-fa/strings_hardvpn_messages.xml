@@ -19,7 +19,9 @@
     <string name="hardvpn_msg_source_empty">منبع ذخیره شد، ولی پیکربندی قابل استفاده‌ای نداشت</string>
     <string name="hardvpn_msg_source_removed">منبع حذف شد</string>
     <string name="hardvpn_msg_ping_nothing">هنوز سروری برای تست نیست</string>
-    <string name="hardvpn_msg_ping_running">در حال تست سرعت پاسخ سرورها</string>
+    <string name="hardvpn_msg_ping_disconnect_first">برای تست سرورها، اول اتصال VPN را قطع کنید</string>
+    <string name="hardvpn_msg_ping_offline">اینترنت وصل نیست</string>
+    <string name="hardvpn_msg_ping_no_answer">هیچ سروری پاسخ نداد. اینترنت را بررسی کنید و دوباره بزنید.</string>
     <string name="hardvpn_msg_wg_rejected">موتور AmneziaWG این پیکربندی را نپذیرفت</string>
     <string name="hardvpn_msg_wg_imported">پروفایل WireGuard وارد شد</string>
     <string name="hardvpn_msg_wg_disconnect_first">ابتدا پروفایل فعال WireGuard را قطع کنید</string>

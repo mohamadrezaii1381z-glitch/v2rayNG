@@ -162,6 +162,17 @@ fun SessionTimer(sessionStartedAt: Long) {
     )
 }
 
+/** What a tap on a connect control does in [phase]. */
+@Composable
+internal fun connectActionText(phase: ConnectionPhase): String = stringResource(
+    when (phase) {
+        ConnectionPhase.Connected -> R.string.hv_action_disconnect
+        ConnectionPhase.Connecting -> R.string.hv_action_cancel_connect
+        ConnectionPhase.Disconnected, ConnectionPhase.Disconnecting, ConnectionPhase.Error ->
+            R.string.hv_action_connect
+    }
+)
+
 private val ActionShape = RoundedCornerShape(22.dp)
 private val ActionBrush = Brush.horizontalGradient(listOf(Color(0xFF0FA3FF), Color(0xFF1450FF)))
 private val ActionRim = Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x14FFFFFF)))
@@ -223,14 +234,7 @@ fun ConnectAction(
             strokeWidth = 2.4f,
         )
         Text(
-            text = stringResource(
-                when (phase) {
-                    ConnectionPhase.Connected -> R.string.hv_action_disconnect
-                    ConnectionPhase.Connecting -> R.string.hv_action_cancel_connect
-                    ConnectionPhase.Disconnected, ConnectionPhase.Disconnecting, ConnectionPhase.Error ->
-                        R.string.hv_action_connect
-                }
-            ),
+            text = connectActionText(phase),
             color = Color.White,
             fontSize = 20.sp,
             lineHeight = 30.sp,

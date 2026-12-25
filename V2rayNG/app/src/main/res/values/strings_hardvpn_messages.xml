@@ -19,7 +19,9 @@
     <string name="hardvpn_msg_source_empty">Source saved, but it returned no usable configuration</string>
     <string name="hardvpn_msg_source_removed">Source removed</string>
     <string name="hardvpn_msg_ping_nothing">Nothing to test yet</string>
-    <string name="hardvpn_msg_ping_running">Testing latency on real servers</string>
+    <string name="hardvpn_msg_ping_disconnect_first">Disconnect the VPN first, then test the servers</string>
+    <string name="hardvpn_msg_ping_offline">No internet connection</string>
+    <string name="hardvpn_msg_ping_no_answer">No server answered. Check your internet and try again.</string>
     <string name="hardvpn_msg_wg_rejected">The AmneziaWG engine rejected this configuration</string>
     <string name="hardvpn_msg_wg_imported">WireGuard profile imported</string>
     <string name="hardvpn_msg_wg_disconnect_first">Disconnect the active WireGuard profile first</string>

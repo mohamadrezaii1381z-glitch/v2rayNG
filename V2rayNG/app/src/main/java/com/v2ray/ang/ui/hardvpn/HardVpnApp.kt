@@ -104,7 +104,8 @@ fun HardVpnApp(
                 autoSelect = state.autoSelect,
                 loading = state.homeLoading,
                 refreshing = state.refreshing,
-                pingRunning = state.pingRunning,
+                ping = state.ping,
+                pingEnabled = !state.isBusy,
                 onSelect = {
                     viewModel.selectServer(ConfigDomain.Home, it)
                     overlay = null
