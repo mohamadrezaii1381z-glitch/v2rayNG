@@ -69,6 +69,9 @@ class WireGuardEngine private constructor(context: Context) : ExclusiveTunnel {
     private val controller = WireGuardTunnelController(
         tunnel = tunnel,
         createBackend = { GoBackend(appContext) },
+        awaitEndpoints = EndpointResolver<Config> { config ->
+            config.peers.all { peer -> peer.endpoint.map { it.resolved.isPresent }.orElse(true) }
+        }::await,
         awaitServiceStopped = ::awaitBackendServiceStopped,
     )
 

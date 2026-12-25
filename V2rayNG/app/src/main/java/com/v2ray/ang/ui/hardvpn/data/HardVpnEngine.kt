@@ -152,10 +152,14 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
         }
     }
 
-    /** Call [prepareGeoAssets] first, off the main thread. */
-    fun start() {
-        LauncherManager.startService(app)
-    }
+    /**
+     * Call [prepareGeoAssets] first, off the main thread. False when Android or the server
+     * profile refused the start, so no daemon will ever report about it.
+     */
+    fun start(): Boolean = LauncherManager.startService(app)
+
+    /** Last resort for a daemon that no longer answers, see [LauncherManager.forceStopDaemon]. */
+    fun forceStop(): Boolean = LauncherManager.forceStopDaemon(app)
 
     /**
      * Asks the daemon to stop. True when a daemon handled the request, false when none is
