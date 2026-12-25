@@ -171,16 +171,22 @@ fun OpenVpnScreen(
                     EmptyState(
                         icon = AppIcon.Refresh,
                         title = stringResource(R.string.hv_loading_title),
-                        body = stringResource(R.string.hv_loading_body),
+                        body = stringResource(R.string.hardvpn_ovpn_loading_body),
                     )
                 } else {
                     EmptyState(
                         icon = AppIcon.OpenVpn,
-                        title = stringResource(R.string.hv_empty_title),
-                        body = stringResource(R.string.hv_openvpn_empty_body),
+                        title = stringResource(
+                            if (refreshFailed) R.string.hardvpn_ovpn_download_failed_title else R.string.hv_empty_title
+                        ),
+                        body = stringResource(
+                            if (refreshFailed) R.string.hardvpn_ovpn_download_failed_body else R.string.hv_openvpn_empty_body
+                        ),
                     )
                     PrimaryButton(
-                        text = stringResource(R.string.hv_action_refresh),
+                        text = stringResource(
+                            if (refreshFailed) R.string.hardvpn_ovpn_retry else R.string.hv_action_refresh
+                        ),
                         onClick = onRefresh,
                     )
                 }

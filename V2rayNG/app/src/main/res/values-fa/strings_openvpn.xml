@@ -10,4 +10,8 @@
     <string name="hardvpn_ovpn_no_sources">هنوز سابسکریپشن OpenVPN تنظیم نشده است</string>
     <string name="hardvpn_ovpn_ping_disconnect_first">برای پینگ واقعی از گوشی، اول اتصال را قطع کنید</string>
     <string name="hardvpn_ovpn_ping_no_answer">هیچ سرور OpenVPN پاسخ نداد. اینترنت گوشی را بررسی کنید.</string>
+    <string name="hardvpn_ovpn_loading_body">دریافت بار اول ممکن است تا یک دقیقه طول بکشد.</string>
+    <string name="hardvpn_ovpn_download_failed_title">فهرست سرورها دریافت نشد</string>
+    <string name="hardvpn_ovpn_download_failed_body">شاید سایت آن روی اینترنت شما بسته باشد. یک بار از خانه یا وایرگارد وصل شوید تا فهرست خودش بیاید.</string>
+    <string name="hardvpn_ovpn_retry">تلاش دوباره</string>
 </resources>

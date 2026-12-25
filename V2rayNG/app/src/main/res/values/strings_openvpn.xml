@@ -11,4 +11,8 @@
     <string name="hardvpn_ovpn_no_sources">No OpenVPN subscription is configured yet</string>
     <string name="hardvpn_ovpn_ping_disconnect_first">Disconnect first, so the ping is measured from your phone</string>
     <string name="hardvpn_ovpn_ping_no_answer">No OpenVPN server answered. Check your internet connection.</string>
+    <string name="hardvpn_ovpn_loading_body">The first download can take up to a minute.</string>
+    <string name="hardvpn_ovpn_download_failed_title">The server list could not be downloaded</string>
+    <string name="hardvpn_ovpn_download_failed_body">Its website may be blocked on your internet. Connect from Home or WireGuard once, and the list loads by itself.</string>
+    <string name="hardvpn_ovpn_retry">Try again</string>
 </resources>

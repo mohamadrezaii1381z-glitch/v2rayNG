@@ -4,6 +4,7 @@ import android.content.Context
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.hardvpn.data.AndroidKeystoreKeyProvider
 import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigStore
 import com.v2ray.ang.util.HttpUtil
@@ -12,6 +13,7 @@ import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /** A subscription shipped with the app. [id] is persisted, so it must never be reused. */
 data class OpenVpnSource(val id: String, val name: String, val url: String)
@@ -42,6 +44,29 @@ fun decideOpenVpnRefresh(body: String?): OpenVpnRefreshDecision {
     val withdrawn = feed.complete && feed.rejected == 0
     return if (feed.servers.isEmpty() && !withdrawn) OpenVpnRefreshDecision.KeepPrevious
     else OpenVpnRefreshDecision.Replace(feed.servers)
+}
+
+/**
+ * Downloads a list by each route in turn until one gives a usable list. A route may be blocked, or
+ * answer with a block page instead of the list. [onFailure] gets the route and what it threw.
+ */
+fun <Route> refreshOpenVpnByRoutes(
+    routes: List<Route>,
+    onFailure: (Route, Exception) -> Unit = { _, _ -> },
+    download: (Route) -> String,
+): OpenVpnRefreshDecision {
+    for (route in routes) {
+        val body = try {
+            download(route)
+        } catch (e: Exception) {
+            onFailure(route, e)
+            continue
+        }
+        val decision = decideOpenVpnRefresh(body)
+        if (decision is OpenVpnRefreshDecision.Replace) return decision
+        onFailure(route, IOException("Not a server list"))
+    }
+    return OpenVpnRefreshDecision.KeepPrevious
 }
 
 /**
@@ -104,14 +129,29 @@ class OpenVpnRepository(
     }
 
     private fun refreshSource(source: OpenVpnSource): Boolean {
-        val body = try {
-            require(source.url.startsWith("https://")) { "OpenVPN sources must use HTTPS" }
-            HttpUtil.getUrlContentWithUserAgent(UrlContentRequest(url = source.url))
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "OpenVPN refresh: download failed, source=${source.id}", e)
-            null
+        if (!source.url.startsWith("https://")) {
+            LogUtil.e(AppConfig.TAG, "OpenVPN refresh: source=${source.id} does not use HTTPS")
+            return false
         }
-        val decision = decideOpenVpnRefresh(body)
+        // This app stays outside its own Xray VPN, so a list that is blocked on the user's network
+        // is reached through the local proxy. Without a running core that port refuses at once.
+        val decision = refreshOpenVpnByRoutes(
+            routes = listOf(SettingsManager.getHttpPort(), DIRECT),
+            onFailure = { port, e ->
+                val route = if (port == DIRECT) "direct" else "proxy"
+                LogUtil.e(AppConfig.TAG, "OpenVPN refresh: no usable list, source=${source.id} route=$route", e)
+            },
+        ) { port ->
+            HttpUtil.getUrlContentWithUserAgent(
+                UrlContentRequest(
+                    url = source.url,
+                    timeout = DOWNLOAD_TIMEOUT_MS,
+                    httpPort = port,
+                    proxyUsername = SettingsManager.getSocksUsername(),
+                    proxyPassword = SettingsManager.getSocksPassword(),
+                )
+            )
+        }
         if (decision !is OpenVpnRefreshDecision.Replace) return false
         return try {
             store.save(source.id, JsonUtil.toJson(decision.servers.toTypedArray()))
@@ -129,6 +169,8 @@ class OpenVpnRepository(
     }
 
     private companion object {
+        const val DIRECT = 0
+        const val DOWNLOAD_TIMEOUT_MS = 30_000
         const val KEY_ACTIVE = "hardvpn_openvpn_active"
         const val KEY_LAST_UPDATED = "hardvpn_openvpn_last_updated"
         const val KEY_SELECTED = "hardvpn_openvpn_selected"

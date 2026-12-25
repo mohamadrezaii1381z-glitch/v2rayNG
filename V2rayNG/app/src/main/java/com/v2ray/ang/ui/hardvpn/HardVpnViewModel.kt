@@ -29,6 +29,7 @@ import com.v2ray.ang.ui.hardvpn.data.SwitchPolicy
 import com.v2ray.ang.ui.hardvpn.data.TunnelResponseMonitor
 import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigSupport
 import com.v2ray.ang.ui.hardvpn.data.WireGuardEngine
+import com.v2ray.ang.ui.hardvpn.data.BuiltInSources
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnEngine
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
@@ -216,6 +217,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         collectEngineEvents()
         refreshAll()
         keepListsMeasured()
+        keepOpenVpnListFresh()
         // First-launch geodata initialization, off the main thread: install
         // geosite.dat/geoip.dat from the APK assets as soon as HardVPN opens
         // so a fresh install can connect without ever opening the upstream
@@ -1851,11 +1853,38 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     loading = false,
                 )
             }
-            if (refreshIfEmpty && servers.isEmpty() && openVpnRepository.sources.isNotEmpty()) refreshOpenVpn()
+            if (refreshIfEmpty && servers.isEmpty() && openVpnRepository.sources.isNotEmpty()) refreshOpenVpn(automatic = true)
         }
     }
 
-    fun refreshOpenVpn() {
+    /**
+     * Downloads a missing or day-old list while the app is on screen. A failed download is repeated,
+     * and at once when a VPN connects, because the list may be blocked on the user's network.
+     */
+    private fun keepOpenVpnListFresh() {
+        if (openVpnRepository.sources.isEmpty()) return
+        viewModelScope.launch {
+            combine(screenVisible, uiState) { visible, state ->
+                val list = state.openVpn
+                val age = System.currentTimeMillis() - list.lastUpdatedAt
+                val needed = visible && state.termsAccepted && !list.loading && !state.isBusy &&
+                        (list.servers.isEmpty() || age !in 0..BuiltInSources.MAX_AGE_MS)
+                needed to state.isConnected
+            }.distinctUntilChanged().collectLatest { (needed, _) ->
+                if (!needed) return@collectLatest
+                for (pause in OPENVPN_LIST_RETRY_MS) {
+                    delay(pause)
+                    // One that started before the VPN connected is still trying the blocked route.
+                    uiState.first { !it.openVpn.refreshing }
+                    refreshOpenVpn(automatic = true)
+                    if (!uiState.first { !it.openVpn.refreshing }.openVpn.refreshFailed) return@collectLatest
+                }
+            }
+        }
+    }
+
+    /** @param automatic the user did not ask, so only the OpenVPN section shows the outcome */
+    fun refreshOpenVpn(automatic: Boolean = false) {
         if (_uiState.value.openVpn.refreshing) return
         if (openVpnRepository.sources.isEmpty()) {
             showBanner(localized(R.string.hardvpn_ovpn_no_sources), isError = true)
@@ -1866,6 +1895,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             val updated = openVpnRepository.refresh().updatedSources > 0
             updateOpenVpn { it.copy(refreshing = false, refreshFailed = !updated) }
             loadOpenVpn()
+            if (automatic) return@launch
             showBanner(
                 localized(
                     if (updated) R.string.hardvpn_ovpn_list_updated
@@ -2211,6 +2241,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val PING_PUBLISH_INTERVAL_MS = 300L
+
+        /** Pause before each attempt to download the OpenVPN list; a new visit starts over. */
+        private val OPENVPN_LIST_RETRY_MS =
+            listOf(1_500L, 15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 600_000L)
 
         /**
          * Upper bound for a WireGuard handshake when PersistentKeepalive makes
