@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
+import com.v2ray.ang.ui.hardvpn.data.openvpn.openVpnOrder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.util.Date
@@ -83,6 +84,7 @@ fun OpenVpnScreen(
     refreshing: Boolean,
     refreshFailed: Boolean,
     pings: Map<String, Long>,
+    failedIds: Set<String>,
     pingRunning: Boolean,
     pingProgress: Float,
     onPing: () -> Boolean,
@@ -103,31 +105,33 @@ fun OpenVpnScreen(
             LabelledServer(row, label, searchKey("$label $country ${row.countryCode.orEmpty()}"))
         }
     }
-    // Fastest first. Rows never move under a finger: a new order waits until the test has finished
+    // Fastest first, servers that just failed last. Rows never move under a finger: a new order waits until the test has finished
     // and an untouched list is at its top, unless the user asked for the test.
-    var ranking by remember { mutableStateOf(pings) }
+    val order = pings to failedIds
+    var ranking by remember { mutableStateOf(order) }
     var sortRequested by remember { mutableStateOf(false) }
     // Not Compose state: a finger moving over the list must not recompose the screen.
     val lastTouchAt = remember { AtomicLong() }
     val listState = rememberLazyListState()
-    LaunchedEffect(pings, pingRunning) {
+    LaunchedEffect(order, pingRunning) {
         if (pingRunning) return@LaunchedEffect
         val requested = sortRequested
         sortRequested = false
-        if (ranking == pings) return@LaunchedEffect
+        if (ranking == order) return@LaunchedEffect
         while (!requested) {
             snapshotFlow { !listState.isScrollInProgress && !listState.canScrollBackward }.first { it }
             val quiet = SystemClock.uptimeMillis() - lastTouchAt.get()
             if (quiet >= SORT_QUIET_MS) break
             delay(SORT_QUIET_MS - quiet)
         }
-        ranking = pings
+        ranking = order
         // Otherwise the list would follow its former first row to that row's new place.
         listState.requestScrollToItem(0)
     }
     val visible = remember(labelled, queryKey, ranking) {
         val matching = if (queryKey.isEmpty()) labelled else labelled.filter { queryKey in it.searchIndex }
-        if (ranking.isEmpty()) matching else matching.sortedBy { ranking[it.row.id] ?: Long.MAX_VALUE }
+        val (measured, failed) = ranking
+        matching.sortedWith(compareBy(openVpnOrder(measured, failed)) { it.row.id })
     }
     val selected = remember(labelled, selectedId) { labelled.firstOrNull { it.row.id == selectedId } }
 
@@ -243,7 +247,10 @@ fun OpenVpnScreen(
                             countryCode = server.row.countryCode,
                             selected = server.row.id == selectedId,
                             onClick = { onSelect(server.row.id) },
-                            caption = stringResource(R.string.hv_public_server),
+                            caption = stringResource(
+                                if (server.row.id in failedIds) R.string.hardvpn_ovpn_recently_failed
+                                else R.string.hv_public_server
+                            ),
                             trailing = {
                                 PingBadge(pingMs = pings[server.row.id], valueMinWidth = PingColumnWidth)
                             },

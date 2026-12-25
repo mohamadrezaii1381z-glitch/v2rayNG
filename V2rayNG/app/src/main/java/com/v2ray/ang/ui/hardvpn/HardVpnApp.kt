@@ -228,6 +228,7 @@ fun HardVpnApp(
                         refreshFailed = openVpn.refreshFailed,
                         onSelect = { viewModel.selectOpenVpnServer(it) },
                         pings = openVpn.pings,
+                        failedIds = openVpn.failedIds,
                         pingRunning = openVpn.pingRunning,
                         pingProgress = openVpn.pingProgress,
                         onPing = { viewModel.pingOpenVpn() },

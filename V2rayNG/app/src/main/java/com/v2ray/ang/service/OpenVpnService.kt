@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.hardvpn.openvpn.OpenVpnClient
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.helper.NotificationHelper
@@ -192,7 +193,9 @@ class OpenVpnService : VpnService() {
         }
 
         override fun onEvent(name: String, fatal: Boolean) {
-            LogUtil.i(AppConfig.TAG, "OpenVPN event: $name")
+            // Release builds keep warnings only, and a test build must show where a server fails.
+            if (BuildConfig.TEST_SERVERS) LogUtil.w(AppConfig.TAG, "OpenVPN event: $name")
+            else LogUtil.i(AppConfig.TAG, "OpenVPN event: $name")
             session.onCoreEvent(name, fatal)
         }
 

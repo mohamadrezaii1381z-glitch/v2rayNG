@@ -14,4 +14,5 @@
     <string name="hardvpn_ovpn_download_failed_title">فهرست سرورها دریافت نشد</string>
     <string name="hardvpn_ovpn_download_failed_body">شاید سایت آن روی اینترنت شما بسته باشد. یک بار از خانه یا وایرگارد وصل شوید تا فهرست خودش بیاید.</string>
     <string name="hardvpn_ovpn_retry">تلاش دوباره</string>
+    <string name="hardvpn_ovpn_recently_failed">آخرین بار وصل نشد</string>
 </resources>

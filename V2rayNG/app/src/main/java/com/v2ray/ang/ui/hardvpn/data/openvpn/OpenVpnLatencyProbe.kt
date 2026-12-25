@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.io.DataInputStream
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -43,7 +44,8 @@ object OpenVpnPingSchedule {
 
 /**
  * Measures the round trip from this device to OpenVPN servers, without the OpenVPN core:
- *  - TCP: the time to open a connection;
+ *  - TCP: the time to open a connection, if the server then answers an OpenVPN handshake. An open
+ *    port alone proves nothing: a filtered or replaced server still accepts connections;
  *  - UDP: the time until the server answers the first packet of an OpenVPN handshake.
  *
  * A server that does not answer yields nothing, so no number is ever estimated.
@@ -73,17 +75,28 @@ class OpenVpnLatencyProbe(
     fun probe(config: OpenVpnConfig): Long? = try {
         // Resolved first, so the lookup is not counted as latency.
         val address = InetSocketAddress(InetAddress.getByName(config.host), config.port)
-        if (config.protocol == "tcp") probeTcp(address) else probeUdp(address, config)
+        if (config.protocol == "tcp") probeTcp(address, config) else probeUdp(address, config)
     } catch (_: IOException) {
         null
     } catch (_: GeneralSecurityException) {
         null
     }
 
-    private fun probeTcp(address: InetSocketAddress): Long = Socket().use { socket ->
-        val startedAt = System.nanoTime()
-        socket.connect(address, timeoutMs)
-        elapsedMs(startedAt)
+    private fun probeTcp(address: InetSocketAddress, config: OpenVpnConfig): Long? {
+        val request = OpenVpnHandshakePacket.build(config) ?: return null
+        return Socket().use { socket ->
+            val startedAt = System.nanoTime()
+            socket.connect(address, timeoutMs)
+            val latency = elapsedMs(startedAt)
+            // Over TCP every OpenVPN packet follows its length in two bytes.
+            socket.getOutputStream().write(ByteBuffer.allocate(2 + request.size).putShort(request.size.toShort()).put(request).array())
+            socket.soTimeout = timeoutMs
+            val input = DataInputStream(socket.getInputStream())
+            val length = input.readUnsignedShort()
+            if (length > MAX_PACKET) return null
+            val opcode = ByteArray(1).also { input.readFully(it) }
+            latency.takeIf { OpenVpnHandshakePacket.isServerAnswer(opcode, length) }
+        }
     }
 
     private fun probeUdp(address: InetSocketAddress, config: OpenVpnConfig): Long? {
@@ -164,6 +177,7 @@ internal object OpenVpnHandshakePacket {
         return header + body
     }
 
+    /** [data] needs only the first byte of a packet of [length] bytes. */
     fun isServerAnswer(data: ByteArray, length: Int): Boolean =
         length >= MIN_ANSWER && (data[0].toInt() and 0xFF) shr 3 == SERVER_RESET_OPCODE
 

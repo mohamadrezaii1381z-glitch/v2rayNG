@@ -137,6 +137,8 @@ data class OpenVpnUiState(
     val refreshFailed: Boolean = false,
     /** Milliseconds by server id, measured by this device since the app started. */
     val pings: Map<String, Long> = emptyMap(),
+    /** Servers whose last connection attempt failed within the last hours. */
+    val failedIds: Set<String> = emptySet(),
     val pingRunning: Boolean = false,
     /** Share of the servers that answered the running test. */
     val pingProgress: Float = 0f,

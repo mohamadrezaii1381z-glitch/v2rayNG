@@ -1,10 +1,12 @@
 package com.v2ray.ang.ui.hardvpn.openvpn
 
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnConfig
+import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnFailures
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnHandshakePacket
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnProbeTarget
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
+import com.v2ray.ang.ui.hardvpn.data.openvpn.openVpnOrder
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.DataInputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -42,15 +45,44 @@ class OpenVpnLatencyProbeTest {
             block(server.localPort)
         }
 
+    /** Reads the length-prefixed client packet, answers and closes. */
+    private inline fun <T> tcpServer(answer: ByteArray, block: (Int) -> T): T =
+        ServerSocket(0, 5, loopback).use { server ->
+            thread(isDaemon = true) {
+                runCatching {
+                    while (true) server.accept().use { client ->
+                        val input = DataInputStream(client.getInputStream())
+                        input.readFully(ByteArray(input.readUnsignedShort()))
+                        client.getOutputStream().write(answer)
+                    }
+                }
+            }
+            block(server.localPort)
+        }
+
     private fun staticKey() = (0 until 256).joinToString("") { "%02x".format(it) }.chunked(32).joinToString("\n")
 
     @Test
-    fun tcpServerIsMeasuredAndAClosedPortIsNot() {
-        val port = ServerSocket(0, 5, loopback).use { server ->
-            assertNotNull(probe.probe(config(server.localPort, "tcp")))
-            server.localPort
-        }
-        assertNull(probe.probe(config(port, "tcp")))
+    fun tcpNeedsAnOpenVpnAnswer() {
+        val reset = byteArrayOf(0, 26, 0x40) + ByteArray(25)
+        tcpServer(reset) { assertNotNull(probe.probe(config(it, "tcp"))) }
+        val closedPort = ServerSocket(0, 5, loopback).use { it.localPort }
+        assertNull(probe.probe(config(closedPort, "tcp")))
+        // An open port that says nothing, closes at once or speaks another protocol.
+        ServerSocket(0, 5, loopback).use { assertNull(probe.probe(config(it.localPort, "tcp"))) }
+        tcpServer(ByteArray(0)) { assertNull(probe.probe(config(it, "tcp"))) }
+        tcpServer("HTTP/1.1 400 Bad Request".toByteArray()) { assertNull(probe.probe(config(it, "tcp"))) }
+    }
+
+    @Test
+    fun serversThatRecentlyFailedComeLast() {
+        val failures = OpenVpnFailures().after("fast", connected = false, now = 1_000L)
+        val order = openVpnOrder(mapOf("fast" to 10L, "slow" to 90L), failures.ids(2_000L))
+        assertEquals(listOf("slow", "silent", "fast"), listOf("silent", "fast", "slow").sortedWith(order))
+        assertEquals(failures, OpenVpnFailures.decode(failures.encode()))
+        assertTrue(failures.ids(1_001L + OpenVpnFailures.KEEP_MS).isEmpty())
+        assertTrue(failures.after("fast", connected = true, now = 2_000L).at.isEmpty())
+        assertTrue(OpenVpnFailures.decode(setOf("broken", "")).at.isEmpty())
     }
 
     @Test
@@ -96,9 +128,9 @@ class OpenVpnLatencyProbeTest {
 
     @Test
     fun onlyAnsweringServersAreReported() = runBlocking {
-        ServerSocket(0, 5, loopback).use { server ->
+        tcpServer(byteArrayOf(0, 26, 0x40) + ByteArray(25)) { port ->
             val targets = listOf(
-                OpenVpnProbeTarget("up", config(server.localPort, "tcp")),
+                OpenVpnProbeTarget("up", config(port, "tcp")),
                 OpenVpnProbeTarget("down", config(1, "tcp")),
             )
             assertEquals(listOf("up"), probe.measure(targets) { true }.toList().map { it.first })

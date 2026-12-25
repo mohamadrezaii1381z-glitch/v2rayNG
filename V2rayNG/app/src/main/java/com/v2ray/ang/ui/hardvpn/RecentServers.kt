@@ -1,6 +1,7 @@
 package com.v2ray.ang.ui.hardvpn
 
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnServerUi
+import com.v2ray.ang.ui.hardvpn.data.openvpn.openVpnOrder
 
 /** Section a recently connected server belongs to; it decides which engine a tap uses. */
 enum class RecentKind { Home, Explore, WireGuard, OpenVpn }
@@ -105,9 +106,9 @@ fun homeFallback(state: HardVpnUiState): RecentKind? = when {
     else -> null
 }
 
-/** Best real ping, otherwise the first of the list. */
+/** Best real ping without a recent failure, otherwise the first of the list. */
 fun bestOpenVpnServer(openVpn: OpenVpnUiState): OpenVpnServerUi? =
-    openVpn.servers.minByOrNull { openVpn.pings[it.id] ?: Long.MAX_VALUE }
+    openVpn.servers.minWithOrNull(compareBy(openVpnOrder(openVpn.pings, openVpn.failedIds)) { it.id })
 
 private fun List<SafeServer>.fastest(): SafeServer? = filter { it.hasMeasuredPing }.minByOrNull { it.pingMs ?: Long.MAX_VALUE }
 

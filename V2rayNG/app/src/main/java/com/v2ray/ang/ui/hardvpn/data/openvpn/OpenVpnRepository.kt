@@ -55,6 +55,38 @@ fun decideOpenVpnRefresh(body: String?): OpenVpnRefreshDecision {
     else OpenVpnRefreshDecision.Replace(feed.servers)
 }
 
+/**
+ * Servers whose last connection attempt failed, with the time of it. Kept for half a day only: a
+ * volunteer server that was full or filtered may work again.
+ */
+data class OpenVpnFailures(val at: Map<String, Long> = emptyMap()) {
+
+    fun after(serverId: String, connected: Boolean, now: Long): OpenVpnFailures {
+        val current = at.filterValues { isRecent(it, now) } - serverId
+        return OpenVpnFailures(if (connected) current else current + (serverId to now))
+    }
+
+    fun ids(now: Long): Set<String> = at.filterValues { isRecent(it, now) }.keys
+
+    fun encode(): Set<String> = at.map { (id, time) -> "$id $time" }.toSet()
+
+    companion object {
+        const val KEEP_MS = 12 * 60 * 60_000L
+
+        fun decode(entries: Set<String>?): OpenVpnFailures = OpenVpnFailures(
+            entries.orEmpty().mapNotNull { entry ->
+                entry.substringAfter(' ', "").toLongOrNull()?.let { entry.substringBefore(' ') to it }
+            }.toMap()
+        )
+
+        private fun isRecent(time: Long, now: Long) = now - time in 0..KEEP_MS
+    }
+}
+
+/** Best first: measured servers by ping, then unmeasured ones, then those that recently refused. */
+fun openVpnOrder(pings: Map<String, Long>, failedIds: Set<String>): Comparator<String> =
+    compareBy({ it in failedIds }, { pings[it] ?: Long.MAX_VALUE })
+
 /** Unlike other lists, one that was downloaded empty is not overdue: its last donor withdrew. */
 internal fun isOpenVpnListOverdue(updatedAt: Long, now: Long): Boolean =
     isListOverdue(updatedAt, now, serverCount = 1)
@@ -124,6 +156,15 @@ class OpenVpnRepository(
     fun selectServer(serverId: String) {
         MmkvManager.encodeSettings(KEY_SELECTED, serverId)
     }
+
+    fun failedServerIds(): Set<String> = failures().ids(System.currentTimeMillis())
+
+    fun recordConnectResult(serverId: String, connected: Boolean) {
+        val updated = failures().after(serverId, connected, System.currentTimeMillis())
+        MmkvManager.encodeSettings(KEY_FAILURES, updated.encode().toMutableSet())
+    }
+
+    private fun failures() = OpenVpnFailures.decode(MmkvManager.decodeSettingsStringSet(KEY_FAILURES))
 
     /** Server of the tunnel this process started, so a reopened screen can attribute it. */
     fun activeServerId(): String? =
@@ -216,6 +257,7 @@ class OpenVpnRepository(
         const val DIRECT = 0
         const val DOWNLOAD_TIMEOUT_MS = 90_000
         const val KEY_ACTIVE = "hardvpn_openvpn_active"
+        const val KEY_FAILURES = "hardvpn_openvpn_failures"
         const val KEY_LAST_UPDATED = "hardvpn_openvpn_last_updated"
         const val KEY_SOURCE_UPDATED = "hardvpn_openvpn_updated_"
         const val KEY_SELECTED = "hardvpn_openvpn_selected"

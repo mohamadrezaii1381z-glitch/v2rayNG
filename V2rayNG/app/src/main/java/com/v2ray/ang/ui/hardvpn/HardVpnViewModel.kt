@@ -1882,6 +1882,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     selectedServerId = openVpnRepository.selectedServerId()
                         ?.takeIf { id -> servers.any { server -> server.id == id } }
                         ?: servers.firstOrNull()?.id,
+                    failedIds = openVpnRepository.failedServerIds(),
                     lastUpdatedAt = openVpnRepository.lastUpdatedAt(),
                     oldestUpdateAt = openVpnRepository.oldestUpdateAt(),
                     loading = false,
@@ -2093,6 +2094,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         // Stored before the start, so a screen opened meanwhile can attribute the tunnel.
         openVpnRepository.setActiveServerId(serverId)
         viewModelScope.launch {
+            val startedAt = SystemClock.elapsedRealtime()
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val config = checkNotNull(openVpnRepository.config(serverId)) { "server missing" }
@@ -2100,16 +2102,26 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             // Superseded or cancelled: the engine already reverted this start.
-            if (!HardVpnConnectionCoordinator.isCurrent(operation)) return@launch
+            if (!HardVpnConnectionCoordinator.isCurrent(operation)) {
+                if (SystemClock.elapsedRealtime() - startedAt >= OPENVPN_GIVEN_UP_MS) {
+                    recordOpenVpnResult(serverId, connected = false)
+                }
+                return@launch
+            }
             connectGuard.set(false)
             when (result.getOrDefault(WireGuardEngine.TunnelState.DOWN)) {
                 WireGuardEngine.TunnelState.UP -> {
+                    recordOpenVpnResult(serverId, connected = true)
                     HardVpnConnectionCoordinator.markActive(ConnectionOwner.OpenVpn)
                     resetTrafficBaseline()
                     followOpenVpnLink(operation, sessionStartedAt = System.currentTimeMillis())
                 }
 
                 WireGuardEngine.TunnelState.DOWN -> {
+                    // Without internet, or when the engine itself broke, the server is not to blame.
+                    if (result.isSuccess && NetworkPath.current(app) == NetworkPath.Direct) {
+                        recordOpenVpnResult(serverId, connected = false)
+                    }
                     releaseOpenVpn()
                     _uiState.value = _uiState.value.copy(
                         phase = ConnectionPhase.Error,
@@ -2123,6 +2135,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
         }
+    }
+
+    private fun recordOpenVpnResult(serverId: String, connected: Boolean) {
+        openVpnRepository.recordConnectResult(serverId, connected)
+        updateOpenVpn { it.copy(failedIds = openVpnRepository.failedServerIds()) }
     }
 
     /** Shows Connected only while the server answers; a reconnecting tunnel is Connecting. */
@@ -2285,6 +2302,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val PING_PUBLISH_INTERVAL_MS = 300L
+
+        /** A working server connects in about two seconds; a user who waited this long gave up on it. */
+        private const val OPENVPN_GIVEN_UP_MS = 5_000L
 
         /** Pause before each attempt to download the OpenVPN list; a new visit starts over. */
         private val OPENVPN_LIST_RETRY_MS =

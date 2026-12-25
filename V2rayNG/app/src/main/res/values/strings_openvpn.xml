@@ -15,4 +15,5 @@
     <string name="hardvpn_ovpn_download_failed_title">The server list could not be downloaded</string>
     <string name="hardvpn_ovpn_download_failed_body">Its website may be blocked on your internet. Connect from Home or WireGuard once, and the list loads by itself.</string>
     <string name="hardvpn_ovpn_retry">Try again</string>
+    <string name="hardvpn_ovpn_recently_failed">Did not connect last time</string>
 </resources>
