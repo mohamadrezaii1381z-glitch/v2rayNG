@@ -4,9 +4,11 @@ import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnConfig
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnHandshakePacket
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnProbeTarget
+import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -79,6 +81,17 @@ class OpenVpnLatencyProbeTest {
         assertEquals(14 + 32 + 8, OpenVpnHandshakePacket.build(config(1, "udp", crypt))!!.size)
         assertNull(OpenVpnHandshakePacket.build(config(1, "udp", "client\n<tls-crypt>\nbroken\n</tls-crypt>\n")))
         assertNull(OpenVpnHandshakePacket.build(config(1, "udp", "client\n<tls-crypt-v2>\nabc\n</tls-crypt-v2>\n")))
+    }
+
+    @Test
+    fun automaticTestRunsOnOpenAndEveryThreeHours() {
+        val minute = 60_000L
+        val lastRun = 600 * minute
+        assertTrue(OpenVpnPingSchedule.isDue(null, 0L, 0L))
+        assertFalse(OpenVpnPingSchedule.isDue(lastRun, 0L, lastRun + 179 * minute))
+        assertTrue(OpenVpnPingSchedule.isDue(lastRun, 0L, lastRun + 180 * minute))
+        assertTrue(OpenVpnPingSchedule.isDue(lastRun, lastRun + 10 * minute, lastRun + 10 * minute))
+        assertFalse(OpenVpnPingSchedule.isDue(lastRun, lastRun + minute, lastRun + minute))
     }
 
     @Test

@@ -40,6 +40,9 @@ import com.v2ray.ang.util.Utils
 /** How long a temporary in-app feedback banner stays visible before auto-dismissing. */
 private const val BANNER_AUTO_DISMISS_MS = 2_000L
 
+/** How often a visible section checks whether its latency test is due. */
+private const val PING_CHECK_INTERVAL_MS = 15_000L
+
 @Composable
 fun HardVpnApp(
     viewModel: HardVpnViewModel,
@@ -78,6 +81,20 @@ fun HardVpnApp(
     }
 
     var overlay by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(isResumed) { if (isResumed) viewModel.onAppOpened() }
+    val openVpnVisible = isResumed && overlay == null && state.destination == HardVpnDestination.OpenVpn
+    val hasOpenVpnServers = state.openVpn.servers.isNotEmpty()
+    LaunchedEffect(openVpnVisible, hasOpenVpnServers) {
+        if (!openVpnVisible || !hasOpenVpnServers) return@LaunchedEffect
+        try {
+            while (true) {
+                viewModel.pingOpenVpnIfDue()
+                kotlinx.coroutines.delay(PING_CHECK_INTERVAL_MS)
+            }
+        } finally {
+            viewModel.cancelOpenVpnPing()
+        }
+    }
     var addSourceDomain by rememberSaveable { mutableStateOf<ConfigDomain?>(null) }
 
     BackHandler(enabled = overlay != null) { overlay = null }

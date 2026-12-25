@@ -28,6 +28,7 @@ import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigSupport
 import com.v2ray.ang.ui.hardvpn.data.WireGuardEngine
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnEngine
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
+import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRepository
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSessionState
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnUpdateWorker
@@ -40,6 +41,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -118,6 +121,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private val openVpnEngine = OpenVpnEngine.get(app)
     private val openVpnRepository = OpenVpnRepository(app)
     private val openVpnLatencyProbe = OpenVpnLatencyProbe()
+    private var openVpnPingJob: Job? = null
+
+    /** End of the last finished latency test; null means the first visit since the app started. */
+    private var openVpnPingedAt: Long? = null
+    private var appOpenedAt = 0L
 
     /** Server chosen by [prepareOpenVpnConnection], consumed by [startOpenVpn]. */
     private var pendingOpenVpnServerId: String? = null
@@ -331,6 +339,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                 if (state == WireGuardEngine.TunnelState.DOWN &&
                     wireGuardEngine.state() == WireGuardEngine.TunnelState.DOWN
                 ) onTunnelDownFromBackend()
+            }
+        }
+        viewModelScope.launch {
+            // A latency test must not share the network with a connection that is starting.
+            uiState.map { it.isBusy || it.connectRequested }.distinctUntilChanged().collect { busy ->
+                if (busy) cancelOpenVpnPing()
             }
         }
         viewModelScope.launch {
@@ -1741,15 +1755,37 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Measures every OpenVPN server from this device. Runs only on request, never by itself. */
-    fun pingOpenVpn() {
-        if (_uiState.value.openVpn.pingRunning) return
-        if (!mayMeasureOpenVpn()) {
-            showBanner(localized(R.string.hardvpn_ovpn_ping_disconnect_first), isError = true)
-            return
+    /** The user asked for a test, so a reason not to run is shown and false is returned. */
+    fun pingOpenVpn(): Boolean {
+        val allowed = mayMeasureOpenVpn()
+        if (allowed) startOpenVpnPing()
+        else showBanner(localized(R.string.hardvpn_ovpn_ping_disconnect_first), isError = true)
+        return allowed
+    }
+
+    fun onAppOpened() {
+        appOpenedAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Called regularly while the OpenVPN section is visible; tests only when one is due. */
+    fun pingOpenVpnIfDue() {
+        if (_uiState.value.openVpn.servers.isEmpty() || !mayMeasureOpenVpn()) return
+        if (OpenVpnPingSchedule.isDue(openVpnPingedAt, appOpenedAt, SystemClock.elapsedRealtime())) {
+            startOpenVpnPing(automatic = true)
         }
+    }
+
+    /** Numbers measured so far stay; an unfinished test is due again. */
+    fun cancelOpenVpnPing() {
+        openVpnPingJob?.cancel() ?: return
+        openVpnPingJob = null
+        updateOpenVpn { it.copy(pingRunning = false) }
+    }
+
+    private fun startOpenVpnPing(automatic: Boolean = false) {
+        if (openVpnPingJob != null) return
         updateOpenVpn { it.copy(pingRunning = true) }
-        viewModelScope.launch {
+        openVpnPingJob = viewModelScope.launch {
             val previous = _uiState.value.openVpn.pings
             val measured = HashMap<String, Long>()
             var publishedAt = 0L
@@ -1762,10 +1798,15 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     updateOpenVpn { it.copy(pings = previous + measured) }
                 }
             }
-            // A finished test drops the old number of a server that no longer answers.
+            openVpnPingJob = null
+            // A tunnel of another app may have come up meanwhile; that test did not finish.
             val finished = mayMeasureOpenVpn()
-            updateOpenVpn { it.copy(pings = if (finished) measured else previous + measured, pingRunning = false) }
-            if (finished && measured.isEmpty()) {
+            if (finished) openVpnPingedAt = SystemClock.elapsedRealtime()
+            // A finished test drops the old number of a server that no longer answers, but no
+            // answer at all means there was no internet.
+            val pings = if (finished && measured.isNotEmpty()) measured else previous + measured
+            updateOpenVpn { it.copy(pings = pings, pingRunning = false) }
+            if (finished && measured.isEmpty() && !automatic) {
                 showBanner(localized(R.string.hardvpn_ovpn_ping_no_answer), isError = true)
             }
         }
@@ -1773,7 +1814,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     /** Through a tunnel the time would be that of the connected server plus the tested one. */
     private fun mayMeasureOpenVpn(): Boolean {
-        if (_uiState.value.isBusy) return false
+        if (_uiState.value.isBusy || _uiState.value.connectRequested) return false
         val connectivity = app.getSystemService(ConnectivityManager::class.java)
         return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
             ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true
