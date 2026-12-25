@@ -157,7 +157,8 @@ fun SessionTimer(sessionStartedAt: Long) {
         color = Color(0xFFC5D2EE),
         fontSize = 17.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.semantics { contentDescription = spoken },
+        // Its own layer, so the tick each second redraws the digits and not the page around them.
+        modifier = Modifier.graphicsLayer().semantics { contentDescription = spoken },
     )
 }
 
@@ -167,7 +168,8 @@ private val ActionRim = Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0
 
 /**
  * The large connect button of a map page. It only mirrors [phase]: tapping while connecting
- * cancels the real attempt and taps are ignored while disconnecting.
+ * cancels the real attempt. While disconnecting it already offers the next connect, which starts
+ * as soon as the old tunnel is closed, so the button is never locked.
  */
 @Composable
 fun ConnectAction(
@@ -176,7 +178,7 @@ fun ConnectAction(
     modifier: Modifier = Modifier,
     fill: Brush = ActionBrush,
 ) {
-    val idle = phase == ConnectionPhase.Disconnected || phase == ConnectionPhase.Error
+    val idle = phase != ConnectionPhase.Connected && phase != ConnectionPhase.Connecting
     val status = connectionStatusText(phase)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -205,7 +207,6 @@ fun ConnectAction(
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = Color.White),
-                enabled = phase != ConnectionPhase.Disconnecting,
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -215,22 +216,22 @@ fun ConnectAction(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp, Alignment.CenterHorizontally),
     ) {
-        val color = if (phase == ConnectionPhase.Disconnecting) Muted else Color.White
         DrawIcon(
             icon = if (phase == ConnectionPhase.Connecting) AppIcon.Close else AppIcon.Power,
-            color = color,
+            color = Color.White,
             modifier = Modifier.size(25.dp),
             strokeWidth = 2.4f,
         )
         Text(
             text = stringResource(
                 when (phase) {
-                    ConnectionPhase.Connected, ConnectionPhase.Disconnecting -> R.string.hv_action_disconnect
+                    ConnectionPhase.Connected -> R.string.hv_action_disconnect
                     ConnectionPhase.Connecting -> R.string.hv_action_cancel_connect
-                    ConnectionPhase.Disconnected, ConnectionPhase.Error -> R.string.hv_action_connect
+                    ConnectionPhase.Disconnected, ConnectionPhase.Disconnecting, ConnectionPhase.Error ->
+                        R.string.hv_action_connect
                 }
             ),
-            color = color,
+            color = Color.White,
             fontSize = 20.sp,
             lineHeight = 30.sp,
             fontWeight = FontWeight.Bold,
@@ -299,7 +300,6 @@ fun ConnectBar(
             ),
             onClick = onToggle,
             sidePadding = 24.dp,
-            enabled = phase != ConnectionPhase.Disconnecting,
             outlined = phase == ConnectionPhase.Connecting ||
                     (phase == ConnectionPhase.Connected && isActive),
         )

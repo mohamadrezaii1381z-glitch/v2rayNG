@@ -256,7 +256,6 @@ private fun ColumnScope.RecentServers(state: HardVpnUiState, onSelect: (HomeServ
                 RecentTile(
                     server = server,
                     title = country ?: server.name,
-                    enabled = !state.isBusy,
                     onClick = { onSelect(server) },
                     modifier = Modifier.weight(1f),
                 )
@@ -271,7 +270,6 @@ private fun ColumnScope.RecentServers(state: HardVpnUiState, onSelect: (HomeServ
 private fun RecentTile(
     server: HomeServer,
     title: String,
-    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
@@ -279,7 +277,7 @@ private fun RecentTile(
     Column(
         modifier = modifier
             .clip(CardShape)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = action, onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = action, onClick = onClick)
             .padding(horizontal = 3.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

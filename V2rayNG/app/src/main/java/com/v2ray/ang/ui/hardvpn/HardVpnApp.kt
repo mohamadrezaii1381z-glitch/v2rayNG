@@ -52,7 +52,8 @@ fun HardVpnApp(
     onExit: () -> Unit,
     onRecentConnectRequest: (HomeServer) -> Unit,
 ) = HardVpnTheme {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val engineState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = remember(engineState) { engineState.displayed() }
     if (!state.termsAccepted) {
         WelcomeScreen(
             onAccept = {
@@ -90,7 +91,6 @@ fun HardVpnApp(
             // the current connection, confirms termination, then starts the new one.
             state.isConnected && owned -> onDisconnect()
             state.phase == ConnectionPhase.Connecting -> viewModel.cancelConnection()
-            state.phase == ConnectionPhase.Disconnecting -> Unit
             else -> onConnectRequest(domain)
         }
     }
@@ -205,7 +205,6 @@ fun HardVpnApp(
                             when {
                                 state.isConnected && ownsTunnel -> onDisconnect()
                                 state.phase == ConnectionPhase.Connecting -> viewModel.cancelConnection()
-                                state.phase == ConnectionPhase.Disconnecting -> Unit
                                 else -> onOpenVpnConnectRequest()
                             }
                         },

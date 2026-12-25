@@ -58,12 +58,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -210,7 +212,8 @@ private fun WorldMap(
     val idleTint = remember(theme) { ColorFilter.tint(theme.idle.dots) }
     val connectedTint = remember(theme) { ColorFilter.tint(theme.connected.dots) }
     Box(
-        modifier.drawWithCache {
+        // Kept as one texture: redrawing something above the map then costs a single copy.
+        modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
             val centre = Offset(size.width / 2f, focusY.toPx())
             val idle = lightBrush(theme.idle, centre, key.above.toFloat())
             val lit = lightBrush(theme.connected, centre, key.above.toFloat())

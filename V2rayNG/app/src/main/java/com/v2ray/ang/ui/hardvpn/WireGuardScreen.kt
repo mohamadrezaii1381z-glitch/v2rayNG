@@ -222,8 +222,8 @@ fun WireGuardScreen(
                     when (phase) {
                         ConnectionPhase.Connecting -> onCancelConnection()
                         ConnectionPhase.Connected -> onDisconnect()
-                        ConnectionPhase.Disconnecting -> Unit
-                        ConnectionPhase.Disconnected, ConnectionPhase.Error -> target?.let { onConnect(it.id) }
+                        ConnectionPhase.Disconnecting, ConnectionPhase.Disconnected, ConnectionPhase.Error ->
+                            target?.let { onConnect(it.id) }
                     }
                 },
             )
@@ -268,7 +268,7 @@ fun WireGuardScreen(
         }
         others.forEach { profile ->
             key(profile.id) {
-                WgRow(title = profile.name, enabled = !busy, onClick = { onConnect(profile.id) }) {
+                WgRow(title = profile.name, enabled = true, onClick = { onConnect(profile.id) }) {
                     Text(
                         text = stringResource(R.string.hv_action_connect),
                         modifier = Modifier.clearAndSetSemantics {},

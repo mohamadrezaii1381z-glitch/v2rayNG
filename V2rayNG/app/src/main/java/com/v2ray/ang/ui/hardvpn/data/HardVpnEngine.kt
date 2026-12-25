@@ -95,7 +95,7 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
     }
 
     companion object {
-        private const val DAEMON_ANSWER_TIMEOUT_MS = 3_000L
+        private const val DAEMON_ANSWER_TIMEOUT_MS = 1_000L
 
         /**
          * Reads the broadcast `content` extra as a String without ever

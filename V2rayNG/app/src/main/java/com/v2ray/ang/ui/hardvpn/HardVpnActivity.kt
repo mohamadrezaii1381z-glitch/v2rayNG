@@ -85,7 +85,7 @@ class HardVpnActivity : HelperBaseComponentActivity() {
 
     /** One tap on a recent server: the same gate, consent and confirmed stop as any connect. */
     private fun requestRecentConnect(server: HomeServer) {
-        if (!viewModel.selectRecent(server)) return
+        viewModel.selectRecent(server)
         when (server.kind) {
             RecentKind.Home -> viewModel.connect(ConfigDomain.Home, replaceCurrent = true)
             RecentKind.Explore -> viewModel.connect(ConfigDomain.Explore, replaceCurrent = true)
