@@ -7,11 +7,13 @@ import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRefreshDecision
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRejection
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSanitizeResult
 import com.v2ray.ang.ui.hardvpn.data.openvpn.decideOpenVpnRefresh
+import com.v2ray.ang.ui.hardvpn.data.openvpn.isOpenVpnListOverdue
 import com.v2ray.ang.ui.hardvpn.data.openvpn.refreshOpenVpnByRoutes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.io.IOException
 import java.util.Base64
 
@@ -56,6 +58,22 @@ class OpenVpnFeedTest {
         }
         assertEquals(1, (decision as OpenVpnRefreshDecision.Replace).servers.size)
         assertEquals(listOf("refused", "block page"), failed)
+    }
+
+    @Test
+    fun starterListOfTestBuildsIsUsable() {
+        val feed = OpenVpnFeedParser.parse(File("src/testServers/assets/openvpn_vpngate.csv").readText())
+        assertTrue(feed.servers.size > 50)
+        assertEquals(0, feed.rejected)
+    }
+
+    @Test
+    fun listIsOverdueAfterADayOrAClockChange() {
+        val day = 24 * 60 * 60_000L
+        assertTrue(isOpenVpnListOverdue(0L, 10 * day))
+        assertFalse(isOpenVpnListOverdue(10 * day, 10 * day + day / 2))
+        assertTrue(isOpenVpnListOverdue(10 * day, 11 * day))
+        assertTrue(isOpenVpnListOverdue(10 * day, 9 * day))
     }
 
     @Test

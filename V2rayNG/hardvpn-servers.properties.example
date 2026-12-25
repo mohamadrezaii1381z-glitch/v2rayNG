@@ -16,6 +16,6 @@ home.1.url=https://servers.example.org/home https://backup.example.net/home
 #explore.1.name=Explore
 #explore.1.url=https://servers.example.org/explore
 
-# OpenVPN section: a list of .ovpn profiles, one address per entry.
+# OpenVPN section: lists of .ovpn profiles, with backup addresses like the other sections.
 #openvpn.1.name=OpenVPN
 #openvpn.1.url=https://servers.example.org/openvpn

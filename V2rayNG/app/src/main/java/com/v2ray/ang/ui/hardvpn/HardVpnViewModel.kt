@@ -30,13 +30,13 @@ import com.v2ray.ang.ui.hardvpn.data.SwitchPolicy
 import com.v2ray.ang.ui.hardvpn.data.TunnelResponseMonitor
 import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigSupport
 import com.v2ray.ang.ui.hardvpn.data.WireGuardEngine
-import com.v2ray.ang.ui.hardvpn.data.BuiltInSources
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnEngine
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRepository
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSessionState
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnUpdateWorker
+import com.v2ray.ang.ui.hardvpn.data.openvpn.isOpenVpnListOverdue
 import com.v2ray.ang.ui.hardvpn.data.toOwner
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
@@ -1882,6 +1882,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                         ?.takeIf { id -> servers.any { server -> server.id == id } }
                         ?: servers.firstOrNull()?.id,
                     lastUpdatedAt = openVpnRepository.lastUpdatedAt(),
+                    oldestUpdateAt = openVpnRepository.oldestUpdateAt(),
                     loading = false,
                 )
             }
@@ -1898,9 +1899,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             combine(screenVisible, uiState) { visible, state ->
                 val list = state.openVpn
-                val age = System.currentTimeMillis() - list.lastUpdatedAt
                 val needed = visible && state.termsAccepted && !list.loading && !state.isBusy &&
-                        (list.servers.isEmpty() || age !in 0..BuiltInSources.MAX_AGE_MS)
+                        isOpenVpnListOverdue(list.oldestUpdateAt, System.currentTimeMillis())
                 needed to state.isConnected
             }.distinctUntilChanged().collectLatest { (needed, _) ->
                 if (!needed) return@collectLatest
@@ -1909,7 +1909,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     // One that started before the VPN connected is still trying the blocked route.
                     uiState.first { !it.openVpn.refreshing }
                     refreshOpenVpn(automatic = true)
-                    if (!uiState.first { !it.openVpn.refreshing }.openVpn.refreshFailed) return@collectLatest
+                    // A success ends this loop, because the list is then no longer overdue.
+                    uiState.first { !it.openVpn.refreshing }
                 }
             }
         }
@@ -1924,7 +1925,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
         updateOpenVpn { it.copy(refreshing = true) }
         viewModelScope.launch {
-            val updated = openVpnRepository.refresh().updatedSources > 0
+            // An empty section asks for every list, also one that was empty when it was downloaded.
+            val overdueOnly = automatic && _uiState.value.openVpn.servers.isNotEmpty()
+            val updated = openVpnRepository.refresh(overdueOnly).updatedSources > 0
             updateOpenVpn { it.copy(refreshing = false, refreshFailed = !updated) }
             loadOpenVpn()
             if (automatic) return@launch

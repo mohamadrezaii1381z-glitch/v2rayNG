@@ -66,7 +66,7 @@ internal fun parseBuiltInSources(text: String): ParsedSources {
         when (slot.substringBefore('.')) {
             "home" -> xray += BuiltInSource(id, ConfigDomain.Home, name, urls)
             "explore" -> xray += BuiltInSource(id, ConfigDomain.Explore, name, urls)
-            "openvpn" -> openVpn += OpenVpnSource(id, name, urls.first())
+            "openvpn" -> openVpn += OpenVpnSource(id, name, urls)
         }
     }
     return ParsedSources(xray, openVpn)

@@ -27,7 +27,6 @@ val builtInSources: String = run {
         val urls = entries.getProperty("$slot.url")?.trim().orEmpty().split(Regex("\\s+"))
         require(name.isNotEmpty() && '\t' !in name) { "hardvpn-servers.properties: $slot.name is missing" }
         require(urls.all { it.startsWith("https://") }) { "hardvpn-servers.properties: $slot.url must use https://" }
-        require(urls.size == 1 || !slot.startsWith("openvpn")) { "hardvpn-servers.properties: $slot takes one address" }
         "$slot\t$name\t${urls.joinToString(" ")}"
     }
 }
@@ -114,6 +113,12 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs("libs")
+        }
+        // A copy of the public test list, for networks that block its site. Like TEST_SERVERS, it
+        // never reaches a Play Store release.
+        getByName("debug") { assets.srcDir("src/testServers/assets") }
+        if (project.hasProperty("testServers")) {
+            getByName("fdroid") { assets.srcDir("src/testServers/assets") }
         }
     }
 

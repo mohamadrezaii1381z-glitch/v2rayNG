@@ -7,6 +7,7 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.hardvpn.data.AndroidKeystoreKeyProvider
 import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigStore
+import com.v2ray.ang.ui.hardvpn.data.isListOverdue
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
@@ -14,9 +15,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /** A subscription shipped with the app. [id] is persisted, so it must never be reused. */
-data class OpenVpnSource(val id: String, val name: String, val url: String)
+data class OpenVpnSource(
+    val id: String,
+    val name: String,
+    /** Addresses of the same list, tried in order until one answers. */
+    val urls: List<String>,
+    /** Copy of the list inside the APK, for a first start on a network that blocks [urls]. */
+    val starterAsset: String? = null,
+)
 
 /** The only server shape screens receive: no address, port, certificate or credential. */
 data class OpenVpnServerUi(
@@ -45,6 +54,10 @@ fun decideOpenVpnRefresh(body: String?): OpenVpnRefreshDecision {
     return if (feed.servers.isEmpty() && !withdrawn) OpenVpnRefreshDecision.KeepPrevious
     else OpenVpnRefreshDecision.Replace(feed.servers)
 }
+
+/** Unlike other lists, one that was downloaded empty is not overdue: its last donor withdrew. */
+internal fun isOpenVpnListOverdue(updatedAt: Long, now: Long): Boolean =
+    isListOverdue(updatedAt, now, serverCount = 1)
 
 /**
  * Downloads a list by each route in turn until one gives a usable list. A route may be blocked, or
@@ -84,22 +97,25 @@ class OpenVpnRepository(
         AndroidKeystoreKeyProvider.getOrCreateKey()
     }
 
+    private val assets = context.applicationContext.assets
+    private val starterLists = ConcurrentHashMap<String, List<OpenVpnServer>>()
+
     suspend fun servers(): List<OpenVpnServerUi> = withContext(Dispatchers.IO) {
         sources.flatMap { source ->
-            load(source.id).map { OpenVpnServerUi(it.id, it.name, it.countryCode, source.name) }
+            load(source).map { OpenVpnServerUi(it.id, it.name, it.countryCode, source.name) }
         }.distinctBy { it.id }
     }
 
     /** Engine use only. */
     suspend fun config(serverId: String): OpenVpnConfig? = withContext(Dispatchers.IO) {
         sources.firstNotNullOfOrNull { source ->
-            load(source.id).firstOrNull { it.id == serverId }?.config
+            load(source).firstOrNull { it.id == serverId }?.config
         }
     }
 
     /** Latency test use only. */
     suspend fun probeTargets(): List<OpenVpnProbeTarget> = withContext(Dispatchers.IO) {
-        sources.flatMap { load(it.id) }.distinctBy { it.id }.map { OpenVpnProbeTarget(it.id, it.config) }
+        sources.flatMap { load(it) }.distinctBy { it.id }.map { OpenVpnProbeTarget(it.id, it.config) }
     }
 
     fun selectedServerId(): String? =
@@ -120,32 +136,45 @@ class OpenVpnRepository(
     /** Time of the last successful download of any source; 0 when there was none. */
     fun lastUpdatedAt(): Long = MmkvManager.decodeSettingsLong(KEY_LAST_UPDATED, 0L)
 
-    suspend fun refresh(): OpenVpnRefreshReport = withContext(Dispatchers.IO) {
-        val results = sources.map { refreshSource(it) }
+    /** Time of the last download of the source that waits longest; 0 when one never succeeded. */
+    fun oldestUpdateAt(): Long = sources.minOfOrNull { updatedAt(it) } ?: 0L
+
+    /** @param overdueOnly skips lists that are less than a day old */
+    suspend fun refresh(overdueOnly: Boolean = false): OpenVpnRefreshReport = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val results = sources
+            .filter { !overdueOnly || isOpenVpnListOverdue(updatedAt(it), now) }
+            .map { refreshSource(it) }
         OpenVpnRefreshReport(
             updatedSources = results.count { it },
             failedSources = results.count { !it },
         )
     }
 
+    private fun updatedAt(source: OpenVpnSource): Long =
+        MmkvManager.decodeSettingsLong(KEY_SOURCE_UPDATED + source.id, 0L)
+
     private fun refreshSource(source: OpenVpnSource): Boolean {
-        if (!source.url.startsWith("https://")) {
-            LogUtil.e(AppConfig.TAG, "OpenVPN refresh: source=${source.id} does not use HTTPS")
-            return false
-        }
         // This app stays outside its own Xray VPN, so a list that is blocked on the user's network
         // is reached through the local proxy. Without a running core that port refuses at once.
+        val routes = source.urls.filter { it.startsWith("https://") }
+            .flatMap { listOf(it to SettingsManager.getHttpPort(), it to DIRECT) }
         val decision = refreshOpenVpnByRoutes(
-            routes = listOf(SettingsManager.getHttpPort(), DIRECT),
-            onFailure = { port, e ->
+            routes = routes,
+            onFailure = { (url, port), e ->
+                val address = source.urls.indexOf(url) + 1
                 val route = if (port == DIRECT) "direct" else "proxy"
-                LogUtil.e(AppConfig.TAG, "OpenVPN refresh: no usable list, source=${source.id} route=$route", e)
+                LogUtil.e(
+                    AppConfig.TAG,
+                    "OpenVPN refresh: no usable list, source=${source.id} address=$address route=$route",
+                    e
+                )
             },
-        ) { port ->
+        ) { (url, port) ->
             HttpUtil.getUrlContentWithUserAgent(
                 UrlContentRequest(
-                    url = source.url,
-                    timeout = DOWNLOAD_TIMEOUT_MS,
+                    url = url,
+                    totalTimeout = DOWNLOAD_TIMEOUT_MS,
                     httpPort = port,
                     proxyUsername = SettingsManager.getSocksUsername(),
                     proxyPassword = SettingsManager.getSocksPassword(),
@@ -155,7 +184,9 @@ class OpenVpnRepository(
         if (decision !is OpenVpnRefreshDecision.Replace) return false
         return try {
             store.save(source.id, JsonUtil.toJson(decision.servers.toTypedArray()))
-            MmkvManager.encodeSettings(KEY_LAST_UPDATED, System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            MmkvManager.encodeSettings(KEY_LAST_UPDATED, now)
+            MmkvManager.encodeSettings(KEY_SOURCE_UPDATED + source.id, now)
             true
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "OpenVPN refresh: save failed, source=${source.id}", e)
@@ -163,16 +194,30 @@ class OpenVpnRepository(
         }
     }
 
-    private fun load(sourceId: String): List<OpenVpnServer> {
-        val json = store.load(sourceId) ?: return emptyList()
+    private fun load(source: OpenVpnSource): List<OpenVpnServer> {
+        val json = store.load(source.id) ?: return starterList(source)
         return JsonUtil.fromJsonSafe(json, Array<OpenVpnServer>::class.java)?.toList().orEmpty()
+    }
+
+    /** Shown until the first download succeeds; it does not count as an update. */
+    private fun starterList(source: OpenVpnSource): List<OpenVpnServer> {
+        val asset = source.starterAsset ?: return emptyList()
+        starterLists[source.id]?.let { return it }
+        return try {
+            val text = assets.open(asset).bufferedReader().use { it.readText() }
+            OpenVpnFeedParser.parse(text).servers.also { starterLists[source.id] = it }
+        } catch (e: IOException) {
+            LogUtil.e(AppConfig.TAG, "OpenVPN starter list: read failed, source=${source.id}", e)
+            emptyList()
+        }
     }
 
     private companion object {
         const val DIRECT = 0
-        const val DOWNLOAD_TIMEOUT_MS = 30_000
+        const val DOWNLOAD_TIMEOUT_MS = 90_000
         const val KEY_ACTIVE = "hardvpn_openvpn_active"
         const val KEY_LAST_UPDATED = "hardvpn_openvpn_last_updated"
+        const val KEY_SOURCE_UPDATED = "hardvpn_openvpn_updated_"
         const val KEY_SELECTED = "hardvpn_openvpn_selected"
     }
 }

@@ -130,6 +130,8 @@ data class OpenVpnUiState(
     val selectedServerId: String? = null,
     val activeServerId: String? = null,
     val lastUpdatedAt: Long = 0L,
+    /** Last update of the list that waits longest. */
+    val oldestUpdateAt: Long = 0L,
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val refreshFailed: Boolean = false,

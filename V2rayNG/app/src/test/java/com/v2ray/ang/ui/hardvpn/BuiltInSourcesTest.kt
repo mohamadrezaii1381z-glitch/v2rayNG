@@ -16,13 +16,13 @@ class BuiltInSourcesTest {
         val parsed = parseBuiltInSources(
             "home.1\tHardVPN\thttps://a.example/s https://b.example/s\n" +
                     "explore.2\tمردمی\thttps://a.example/e\n" +
-                    "openvpn.1\tOpenVPN\thttps://a.example/o"
+                    "openvpn.1\tOpenVPN\thttps://a.example/o https://b.example/o"
         )
         assertEquals(listOf("hardvpn_builtin_home_1", "hardvpn_builtin_explore_2"), parsed.xray.map { it.id })
         assertEquals(listOf(ConfigDomain.Home, ConfigDomain.Explore), parsed.xray.map { it.domain })
         assertEquals(listOf("https://a.example/s", "https://b.example/s"), parsed.xray.first().urls)
         assertEquals("مردمی", parsed.xray[1].name)
-        assertEquals(listOf("https://a.example/o"), parsed.openVpn.map { it.url })
+        assertEquals(listOf("https://a.example/o", "https://b.example/o"), parsed.openVpn.single().urls)
     }
 
     @Test

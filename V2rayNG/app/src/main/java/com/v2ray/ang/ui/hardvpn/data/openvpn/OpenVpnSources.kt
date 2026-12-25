@@ -9,7 +9,7 @@ object OpenVpnSources {
 
     /** Chosen by the product owner. Release builds use only these. */
     private val RELEASE: List<OpenVpnSource> = listOfNotNull(
-        DonatedServers.openVpnFeedUrl?.let { OpenVpnSource("donated", "Donated servers", it) },
+        DonatedServers.openVpnFeedUrl?.let { OpenVpnSource("donated", "Donated servers", listOf(it)) },
     ) + BuiltInSources.openVpn
 
     /**
@@ -18,7 +18,12 @@ object OpenVpnSources {
      * have to be told about first. The Play Store flavor ignores that property.
      */
     private val TESTING = listOf(
-        OpenVpnSource("vpngate", "VPN Gate", "https://www.vpngate.net/api/iphone/"),
+        OpenVpnSource(
+            id = "vpngate",
+            name = "VPN Gate",
+            urls = listOf("https://www.vpngate.net/api/iphone/"),
+            starterAsset = "openvpn_vpngate.csv",
+        ),
     )
 
     val ALL: List<OpenVpnSource> = if (BuildConfig.DEBUG || BuildConfig.TEST_SERVERS) RELEASE + TESTING else RELEASE
