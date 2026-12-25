@@ -313,7 +313,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
                     // after a real handshake, and a valid idle tunnel is kept.
                     _uiState.value = _uiState.value.copy(
                         phase = ConnectionPhase.Connecting,
-                        statusMessage = localized(R.string.hardvpn_msg_wg_waiting_handshake),
+                        statusMessage = null,
                         sessionStartedAt = 0L,
                         wireGuard = _uiState.value.wireGuard.copy(activeProfileId = persisted),
                     )
@@ -1689,7 +1689,6 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 // Without keepalive an idle valid tunnel never initiates: wait
                 // unbounded — Connecting until a real handshake, never torn down.
-                _uiState.value = _uiState.value.copy(statusMessage = localized(R.string.hardvpn_msg_wg_waiting_handshake))
                 watchFirstHandshake(operation)
             }
         }

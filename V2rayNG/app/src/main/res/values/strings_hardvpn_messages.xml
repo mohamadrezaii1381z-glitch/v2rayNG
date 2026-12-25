@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hardvpn_msg_wg_stop_unconfirmed">The WireGuard tunnel could not be confirmed stopped. Try again.</string>
-    <string name="hardvpn_msg_wg_waiting_handshake">Waiting for first handshake</string>
     <string name="hardvpn_msg_wg_stopped">The WireGuard tunnel stopped</string>
     <string name="hardvpn_msg_service_start_failed">The VPN service could not start</string>
     <string name="hardvpn_msg_select_manual">Select a manual configuration first</string>

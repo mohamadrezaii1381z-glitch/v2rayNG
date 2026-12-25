@@ -14,12 +14,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -69,7 +71,13 @@ fun connectionStatusText(phase: ConnectionPhase): String = stringResource(
     }
 )
 
-/** State badge, headline and timer in one line, with the engine's reason below when it has one. */
+/** Room for two lines, whatever is shown, so the controls below never move. */
+private val DetailHeight = 40.sp
+
+/**
+ * State badge and headline, with one detail below: the timer, the engine's reason or a short hint.
+ * The block has the same height in every state, so connecting never resizes the page.
+ */
 @Composable
 fun ConnectionStatus(phase: ConnectionPhase, sessionStartedAt: Long, message: String?) {
     val connected = phase == ConnectionPhase.Connected
@@ -80,51 +88,59 @@ fun ConnectionStatus(phase: ConnectionPhase, sessionStartedAt: Long, message: St
         ConnectionPhase.Disconnected -> Color(0xFFFFB547)
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            itemVerticalAlignment = Alignment.CenterVertically,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Box(
+                Modifier.size(28.dp).background(badge, CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier.size(28.dp).background(badge, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DrawIcon(
-                        icon = if (connected) AppIcon.Check else AppIcon.Power,
-                        color = Color(0xFF06281D),
-                        modifier = Modifier.size(17.dp),
-                        strokeWidth = 2.8f,
-                    )
-                }
-                Text(
-                    text = connectionStatusText(phase),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Bold,
+                DrawIcon(
+                    icon = if (connected) AppIcon.Check else AppIcon.Power,
+                    color = Color(0xFF06281D),
+                    modifier = Modifier.size(17.dp),
+                    strokeWidth = 2.8f,
                 )
             }
-            if (connected) SessionTimer(sessionStartedAt = sessionStartedAt)
-        }
-        if (message != null) {
             Text(
-                text = message,
-                modifier = Modifier.padding(top = 2.dp),
-                color = when (phase) {
-                    ConnectionPhase.Error -> Danger
-                    ConnectionPhase.Connected -> Gold
-                    else -> Muted
-                },
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
+                text = connectionStatusText(phase),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = Color.White,
+                fontSize = 22.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        Box(
+            modifier = Modifier.height(with(LocalDensity.current) { DetailHeight.toDp() }),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (connected && message == null) {
+                SessionTimer(sessionStartedAt = sessionStartedAt)
+            } else {
+                Text(
+                    text = message ?: stringResource(
+                        if (phase == ConnectionPhase.Connecting || phase == ConnectionPhase.Disconnecting) {
+                            R.string.hv_hint_wait
+                        } else {
+                            R.string.hv_hint_tap
+                        }
+                    ),
+                    color = when {
+                        message == null -> Muted
+                        phase == ConnectionPhase.Error -> Danger
+                        else -> Gold
+                    },
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -303,7 +319,9 @@ fun ConnectBar(
                 }
             ),
             onClick = onToggle,
-            sidePadding = 24.dp,
+            // One width for all its labels, so the bar keeps its shape while connecting.
+            modifier = Modifier.widthIn(min = 124.dp),
+            sidePadding = 16.dp,
             outlined = phase == ConnectionPhase.Connecting ||
                     (phase == ConnectionPhase.Connected && isActive),
         )

@@ -274,6 +274,7 @@ fun PingBadge(
     valueMinWidth: Dp = 0.dp,
     gap: Dp = 13.dp,
     fontSize: TextUnit = 13.sp,
+    showBars: Boolean = true,
 ) {
     val measured = pingMs?.takeIf { it > 0L }
     val spoken = if (measured == null) {
@@ -286,7 +287,7 @@ fun PingBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        SignalBars(pingMs = measured, modifier = Modifier.size(width = 18.dp, height = 13.dp))
+        if (showBars) SignalBars(pingMs = measured, modifier = Modifier.size(width = 18.dp, height = 13.dp))
         Box(Modifier.widthIn(min = valueMinWidth), contentAlignment = Alignment.CenterEnd) {
             NumberText(text = pingLabel(measured), color = pingColor(measured), fontSize = fontSize)
         }

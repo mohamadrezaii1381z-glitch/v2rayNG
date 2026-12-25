@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hardvpn_msg_wg_stop_unconfirmed">قطع شدن تونل WireGuard تأیید نشد. دوباره تلاش کنید.</string>
-    <string name="hardvpn_msg_wg_waiting_handshake">در انتظار اولین پاسخ سرور</string>
     <string name="hardvpn_msg_wg_stopped">تونل WireGuard قطع شد</string>
     <string name="hardvpn_msg_service_start_failed">سرویس VPN شروع نشد</string>
     <string name="hardvpn_msg_select_manual">ابتدا یک پیکربندی دستی انتخاب کنید</string>

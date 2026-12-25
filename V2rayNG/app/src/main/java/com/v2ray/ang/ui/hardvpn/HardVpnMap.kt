@@ -312,7 +312,11 @@ fun MapPage(
                 val sideBySide = pageWidth > pageHeight && pageHeight < 480.dp
                 val stageWidth = if (sideBySide) pageWidth * 0.46f else pageWidth
                 // Short pages get a smaller marker so that the connect button stays in view.
-                val diameter = if (pageHeight < 620.dp) minOf(markerDiameter * 0.8f, 126.dp) else markerDiameter
+                val diameter = when {
+                    pageHeight < 500.dp -> minOf(markerDiameter * 0.56f, 94.dp)
+                    pageHeight < 620.dp -> minOf(markerDiameter * 0.8f, 126.dp)
+                    else -> markerDiameter
+                }
                 val group = diameter + captionHeight
                 val top = statusBar + HeaderHeight
 
