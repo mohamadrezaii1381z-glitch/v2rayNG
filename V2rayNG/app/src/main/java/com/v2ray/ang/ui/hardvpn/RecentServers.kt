@@ -138,3 +138,23 @@ fun visibleRecents(state: HardVpnUiState): List<HomeServer> {
 
 private fun List<SafeServer>.find(entry: RecentEntry): SafeServer? =
     firstOrNull { it.guid == entry.id } ?: firstOrNull { it.displayName == entry.name }
+
+private val LastNumber = Regex("""(\p{Nd}{1,4})\P{Nd}*$""")
+
+/**
+ * Short titles that tell the tiles apart: the country alone when only one server is there,
+ * otherwise with the last number of the server's name, and the full name when that is not enough.
+ */
+fun recentTitles(servers: List<HomeServer>, countries: List<String?>): List<String> {
+    val short = servers.mapIndexed { index, server ->
+        val country = countries[index]
+        when {
+            country == null -> server.name
+            countries.count { it == country } == 1 -> country
+            else -> LastNumber.find(server.name)?.let { "$country ${it.groupValues[1]}" } ?: server.name
+        }
+    }
+    return short.mapIndexed { index, title ->
+        if (short.count { it == title } == 1) title else servers[index].name
+    }
+}

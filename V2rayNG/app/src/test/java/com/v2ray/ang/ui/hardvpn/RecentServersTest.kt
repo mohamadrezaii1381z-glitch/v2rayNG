@@ -121,4 +121,30 @@ class RecentServersTest {
         assertNull(homeTarget(fresh))
         assertEquals(RecentKind.Home, homeFallback(fresh))
     }
+
+    private fun titles(vararg servers: Pair<String, String?>): List<String> = recentTitles(
+        servers.map { (name, _) -> HomeServer(RecentKind.Home, name, name) },
+        servers.map { it.second },
+    )
+
+    @Test
+    fun onlyServerOfACountryIsNamedAfterIt() {
+        assertEquals(listOf("Germany", "Japan"), titles("DE Speed 01" to "Germany", "JP 7" to "Japan"))
+    }
+
+    @Test
+    fun serversOfOneCountryShowTheirNumber() {
+        assertEquals(
+            listOf("Germany 01", "Germany ۱۲", "Japan"),
+            titles("Speed Server 01" to "Germany", "سرور ۱۲ TLS" to "Germany", "JP" to "Japan"),
+        )
+    }
+
+    @Test
+    fun namesStayWhenNumbersDoNotTellServersApart() {
+        assertEquals(
+            listOf("Fast 01", "Slow 01", "Backup", "WARP"),
+            titles("Fast 01" to "Germany", "Slow 01" to "Germany", "Backup" to "Germany", "WARP" to null),
+        )
+    }
 }
