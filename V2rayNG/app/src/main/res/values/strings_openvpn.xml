@@ -9,4 +9,6 @@
     <string name="hardvpn_ovpn_list_updated">OpenVPN server list updated</string>
     <string name="hardvpn_ovpn_list_failed">The update failed. The previous OpenVPN servers were kept.</string>
     <string name="hardvpn_ovpn_no_sources">No OpenVPN subscription is configured yet</string>
+    <string name="hardvpn_ovpn_ping_disconnect_first">Disconnect first, so the ping is measured from your phone</string>
+    <string name="hardvpn_ovpn_ping_no_answer">No OpenVPN server answered. Check your internet connection.</string>
 </resources>

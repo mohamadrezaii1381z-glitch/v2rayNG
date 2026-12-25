@@ -72,6 +72,11 @@ class OpenVpnRepository(
         }
     }
 
+    /** Latency test use only. */
+    suspend fun probeTargets(): List<OpenVpnProbeTarget> = withContext(Dispatchers.IO) {
+        sources.flatMap { load(it.id) }.distinctBy { it.id }.map { OpenVpnProbeTarget(it.id, it.config) }
+    }
+
     fun selectedServerId(): String? =
         MmkvManager.decodeSettingsString(KEY_SELECTED)?.takeIf { it.isNotBlank() }
 

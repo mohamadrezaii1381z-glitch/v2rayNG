@@ -3,39 +3,53 @@ package com.v2ray.ang.ui.hardvpn
 import android.icu.text.DateFormat
 import android.icu.text.RelativeDateTimeFormatter
 import android.icu.text.SimpleDateFormat
+import android.os.SystemClock
 import android.text.format.DateFormat as AndroidDateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
+
+/** How long the list must be left alone before a finished test may reorder it. */
+private const val SORT_QUIET_MS = 800L
 
 /** Safe OpenVPN row: no address, port, protocol or publisher-measured ping. */
 data class OpenVpnServerRow(
@@ -53,6 +67,8 @@ private class LabelledServer(val row: OpenVpnServerRow, val label: String, val s
  *
  * @param isActive the running or connecting tunnel belongs to OpenVPN
  * @param lastUpdatedAt wall-clock time of the last successful download, 0 when there is none
+ * @param pings milliseconds measured by this device, by server id
+ * @param onPing starts a latency test; false when none can run now
  * @param refreshFailed the last download failed and [servers] is the previous list
  */
 @Composable
@@ -65,6 +81,9 @@ fun OpenVpnScreen(
     loading: Boolean,
     refreshing: Boolean,
     refreshFailed: Boolean,
+    pings: Map<String, Long>,
+    pingRunning: Boolean,
+    onPing: () -> Boolean,
     onSelect: (String) -> Unit,
     onRefresh: () -> Unit,
     onConnectToggle: () -> Unit,
@@ -82,8 +101,31 @@ fun OpenVpnScreen(
             LabelledServer(row, label, searchKey("$label $country ${row.countryCode.orEmpty()}"))
         }
     }
-    val visible = remember(labelled, queryKey) {
-        if (queryKey.isEmpty()) labelled else labelled.filter { queryKey in it.searchIndex }
+    // Fastest first. Rows never move under a finger: a new order waits until the test has finished
+    // and an untouched list is at its top, unless the user asked for the test.
+    var ranking by remember { mutableStateOf(pings) }
+    var sortRequested by remember { mutableStateOf(false) }
+    // Not Compose state: a finger moving over the list must not recompose the screen.
+    val lastTouchAt = remember { AtomicLong() }
+    val listState = rememberLazyListState()
+    LaunchedEffect(pings, pingRunning) {
+        if (pingRunning) return@LaunchedEffect
+        val requested = sortRequested
+        sortRequested = false
+        if (ranking == pings) return@LaunchedEffect
+        while (!requested) {
+            snapshotFlow { !listState.isScrollInProgress && !listState.canScrollBackward }.first { it }
+            val quiet = SystemClock.uptimeMillis() - lastTouchAt.get()
+            if (quiet >= SORT_QUIET_MS) break
+            delay(SORT_QUIET_MS - quiet)
+        }
+        ranking = pings
+        // Otherwise the list would follow its former first row to that row's new place.
+        listState.requestScrollToItem(0)
+    }
+    val visible = remember(labelled, queryKey, ranking) {
+        val matching = if (queryKey.isEmpty()) labelled else labelled.filter { queryKey in it.searchIndex }
+        if (ranking.isEmpty()) matching else matching.sortedBy { ranking[it.row.id] ?: Long.MAX_VALUE }
     }
     val selected = remember(labelled, selectedId) { labelled.firstOrNull { it.row.id == selectedId } }
 
@@ -162,28 +204,50 @@ fun OpenVpnScreen(
                 placeholder = stringResource(R.string.hv_search_hint),
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
-            ) {
-                if (visible.isEmpty()) {
-                    item(key = "no-results") {
-                        EmptyState(
-                            icon = AppIcon.Search,
-                            title = stringResource(R.string.hv_empty_search_title),
-                            body = stringResource(R.string.hv_empty_search_body),
+            Box(Modifier.weight(1f)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            // Only watches; rows and scrolling still receive every event.
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Initial)
+                                    lastTouchAt.set(SystemClock.uptimeMillis())
+                                }
+                            }
+                        },
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = PingFabClearance),
+                ) {
+                    if (visible.isEmpty()) {
+                        item(key = "no-results") {
+                            EmptyState(
+                                icon = AppIcon.Search,
+                                title = stringResource(R.string.hv_empty_search_title),
+                                body = stringResource(R.string.hv_empty_search_body),
+                            )
+                        }
+                    }
+                    items(items = visible, key = { it.row.id }, contentType = { "server" }) { server ->
+                        ServerRow(
+                            name = server.label,
+                            countryCode = server.row.countryCode,
+                            selected = server.row.id == selectedId,
+                            onClick = { onSelect(server.row.id) },
+                            caption = stringResource(R.string.hv_public_server),
+                            trailing = {
+                                PingBadge(pingMs = pings[server.row.id], valueMinWidth = PingColumnWidth)
+                            },
                         )
                     }
                 }
-                items(items = visible, key = { it.row.id }, contentType = { "server" }) { server ->
-                    ServerRow(
-                        name = server.label,
-                        countryCode = server.row.countryCode,
-                        selected = server.row.id == selectedId,
-                        onClick = { onSelect(server.row.id) },
-                        caption = stringResource(R.string.hv_public_server),
-                    )
-                }
+                PingFab(
+                    progress = null,
+                    running = pingRunning,
+                    enabled = phase != ConnectionPhase.Connecting && phase != ConnectionPhase.Disconnecting,
+                    onClick = { sortRequested = onPing() },
+                )
             }
         }
     }
