@@ -62,6 +62,7 @@ class HardVpnRepository(private val app: AngApplication) {
 
         private const val WG_PROFILES = "hardvpn_wg_profiles"
         private const val AUTO_PING_MEASURED_AT = "hardvpn_auto_ping_measured_at"
+        private const val LIST_MEASURED_AT = "hardvpn_list_measured_at_"
         private const val WG_ACTIVE_PROFILE = "hardvpn_wg_active_profile"
         private const val RECENT_SERVERS = "hardvpn_recent_servers"
 
@@ -531,10 +532,6 @@ class HardVpnRepository(private val app: AngApplication) {
     // Engine configuration helpers
     // ------------------------------------------------------------------
 
-    /** Profile ids of one source, used for bounded ping batches. */
-    fun guidsOf(sourceId: String): List<String> =
-        MmkvManager.decodeServerList(sourceId).toList()
-
     /** Returns the fastest server with a real measured ping, if any. */
     suspend fun fastestMeasured(domain: ConfigDomain): SafeServer? =
         load(domain).servers
@@ -546,6 +543,14 @@ class HardVpnRepository(private val app: AngApplication) {
 
     fun setAutoPingMeasuredAt(atMillis: Long) {
         MmkvManager.encodeSettings(AUTO_PING_MEASURED_AT, atMillis)
+    }
+
+    /** When the list of [domain] was last measured as a whole, 0 for never. */
+    fun listMeasuredAt(domain: ConfigDomain): Long =
+        MmkvManager.decodeSettingsLong(LIST_MEASURED_AT + domain.storageTag, 0L)
+
+    fun setListMeasuredAt(domain: ConfigDomain, atMillis: Long) {
+        MmkvManager.encodeSettings(LIST_MEASURED_AT + domain.storageTag, atMillis)
     }
 
     /** Forgets earlier results, so every value read afterwards comes from the next test. */

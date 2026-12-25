@@ -8,9 +8,11 @@ import android.text.format.DateFormat as AndroidDateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -81,6 +83,7 @@ fun OpenVpnScreen(
     refreshFailed: Boolean,
     pings: Map<String, Long>,
     pingRunning: Boolean,
+    pingProgress: Float,
     onPing: () -> Boolean,
     onSelect: (String) -> Unit,
     onRefresh: () -> Unit,
@@ -152,12 +155,6 @@ fun OpenVpnScreen(
                     enabled = !refreshing,
                     onClick = onRefresh,
                 )
-                HeaderIconButton(
-                    icon = AppIcon.Gauge,
-                    label = stringResource(R.string.hv_action_ping),
-                    enabled = !pingRunning && servers.isNotEmpty(),
-                    onClick = { sortRequested = onPing() },
-                )
             },
         )
 
@@ -208,42 +205,49 @@ fun OpenVpnScreen(
                 placeholder = stringResource(R.string.hv_search_hint),
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .pointerInput(Unit) {
-                        // Only watches; rows and scrolling still receive every event.
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent(PointerEventPass.Initial)
-                                lastTouchAt.set(SystemClock.uptimeMillis())
+            Box(Modifier.weight(1f)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            // Only watches; rows and scrolling still receive every event.
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Initial)
+                                    lastTouchAt.set(SystemClock.uptimeMillis())
+                                }
                             }
+                        },
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = PingFabClearance),
+                ) {
+                    if (visible.isEmpty()) {
+                        item(key = "no-results") {
+                            EmptyState(
+                                icon = AppIcon.Search,
+                                title = stringResource(R.string.hv_empty_search_title),
+                                body = stringResource(R.string.hv_empty_search_body),
+                            )
                         }
-                    },
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
-            ) {
-                if (visible.isEmpty()) {
-                    item(key = "no-results") {
-                        EmptyState(
-                            icon = AppIcon.Search,
-                            title = stringResource(R.string.hv_empty_search_title),
-                            body = stringResource(R.string.hv_empty_search_body),
+                    }
+                    items(items = visible, key = { it.row.id }, contentType = { "server" }) { server ->
+                        ServerRow(
+                            name = server.label,
+                            countryCode = server.row.countryCode,
+                            selected = server.row.id == selectedId,
+                            onClick = { onSelect(server.row.id) },
+                            caption = stringResource(R.string.hv_public_server),
+                            trailing = {
+                                PingBadge(pingMs = pings[server.row.id], valueMinWidth = PingColumnWidth)
+                            },
                         )
                     }
                 }
-                items(items = visible, key = { it.row.id }, contentType = { "server" }) { server ->
-                    ServerRow(
-                        name = server.label,
-                        countryCode = server.row.countryCode,
-                        selected = server.row.id == selectedId,
-                        onClick = { onSelect(server.row.id) },
-                        caption = stringResource(R.string.hv_public_server),
-                        trailing = {
-                            PingBadge(pingMs = pings[server.row.id], valueMinWidth = PingColumnWidth)
-                        },
-                    )
-                }
+                PingFab(
+                    progress = pingProgress.takeIf { pingRunning },
+                    enabled = phase != ConnectionPhase.Connecting && phase != ConnectionPhase.Disconnecting,
+                    onClick = { sortRequested = onPing() },
+                )
             }
         }
     }

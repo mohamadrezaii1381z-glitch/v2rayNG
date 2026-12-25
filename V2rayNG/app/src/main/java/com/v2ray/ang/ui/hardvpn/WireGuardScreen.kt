@@ -162,6 +162,17 @@ fun WireGuardScreen(
     val ownsTunnel = state.wireGuard.activeProfileId != null
     val phase = if (state.isConnected && !ownsTunnel) ConnectionPhase.Disconnected else state.phase
 
+    // Without a profile the main action is to add one.
+    val offersImport = target == null && phase != ConnectionPhase.Connected && !busy
+    fun mainAction() {
+        when {
+            offersImport -> if (canImport) importFromClipboard()
+            phase == ConnectionPhase.Connecting -> onCancelConnection()
+            phase == ConnectionPhase.Connected -> onDisconnect()
+            else -> target?.let { onConnect(it.id) }
+        }
+    }
+
     MapPage(
         theme = WireGuardMapTheme,
         countryCode = null,
@@ -181,7 +192,16 @@ fun WireGuardScreen(
             }
         },
         markerDiameter = DragonDiameter,
-        marker = { diameter -> EmblemMarker(dragon = true, phase, isResumed, diameter) },
+        marker = { diameter ->
+            EmblemMarker(
+                dragon = true,
+                phase = phase,
+                animate = isResumed,
+                diameter = diameter,
+                onClick = ::mainAction,
+                label = if (offersImport) stringResource(R.string.wg_ui_import) else connectActionText(phase),
+            )
+        },
         captionHeight = 24.dp,
         caption = {},
     ) {
@@ -206,10 +226,10 @@ fun WireGuardScreen(
             )
         }
         Spacer(Modifier.height(12.dp))
-        if (target == null && phase != ConnectionPhase.Connected && !busy) {
+        if (offersImport) {
             PrimaryButton(
                 text = stringResource(R.string.wg_ui_import),
-                onClick = ::importFromClipboard,
+                onClick = ::mainAction,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
                 enabled = canImport,
                 fill = WgAction,
@@ -218,14 +238,7 @@ fun WireGuardScreen(
             ConnectAction(
                 phase = phase,
                 fill = WgAction,
-                onClick = {
-                    when (phase) {
-                        ConnectionPhase.Connecting -> onCancelConnection()
-                        ConnectionPhase.Connected -> onDisconnect()
-                        ConnectionPhase.Disconnecting, ConnectionPhase.Disconnected, ConnectionPhase.Error ->
-                            target?.let { onConnect(it.id) }
-                    }
-                },
+                onClick = ::mainAction,
             )
         }
         FlowRow(

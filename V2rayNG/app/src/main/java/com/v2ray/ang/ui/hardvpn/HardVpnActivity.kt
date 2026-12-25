@@ -47,6 +47,16 @@ class HardVpnActivity : HelperBaseComponentActivity() {
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.onScreenVisible(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) viewModel.onScreenVisible(false)
+    }
+
     override fun onResume() {
         super.onResume()
         applyDarkWindow()

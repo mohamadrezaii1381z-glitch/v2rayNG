@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -55,7 +57,8 @@ fun ServerPickerScreen(
     autoSelect: Boolean,
     loading: Boolean,
     refreshing: Boolean,
-    pingRunning: Boolean,
+    ping: PingUiState,
+    pingEnabled: Boolean,
     onSelect: (String) -> Unit,
     onSelectAuto: () -> Unit,
     onRefresh: () -> Unit,
@@ -66,8 +69,18 @@ fun ServerPickerScreen(
 ) {
     var query by rememberSaveable(domain) { mutableStateOf("") }
     val queryKey = remember(query) { searchKey(query.trim()) }
-    val visible = remember(servers, queryKey) {
-        if (queryKey.isEmpty()) servers else servers.filter { it.searchIndex.contains(queryKey) }
+    val listState = rememberLazyListState()
+    val touch = remember { ListTouch() }
+    val sorted = rememberSettledOrder(
+        latest = remember(servers) { sortedByPing(servers) { it.pingMs } },
+        listState = listState,
+        touch = touch,
+        userRuns = ping.userRuns[domain] ?: 0,
+        choice = null,
+        id = { it.guid },
+    )
+    val visible = remember(sorted, queryKey) {
+        if (queryKey.isEmpty()) sorted else sorted.filter { it.searchIndex.contains(queryKey) }
     }
     val fastest = remember(servers) {
         servers.filter { it.hasMeasuredPing }.minByOrNull { it.pingMs ?: Long.MAX_VALUE }
@@ -92,12 +105,6 @@ fun ServerPickerScreen(
                     onClick = onRefresh,
                 )
                 HeaderIconButton(
-                    icon = AppIcon.Gauge,
-                    label = stringResource(R.string.hv_action_ping),
-                    enabled = !pingRunning && servers.isNotEmpty(),
-                    onClick = onPing,
-                )
-                HeaderIconButton(
                     icon = AppIcon.Layers,
                     label = stringResource(R.string.hv_action_sources),
                     onClick = onManageSources,
@@ -114,79 +121,87 @@ fun ServerPickerScreen(
             )
         }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
-        ) {
-            if (queryKey.isEmpty() && domain == ConfigDomain.Home && servers.isNotEmpty()) {
-                item(key = "auto-select") {
-                    SmartAutoSelectRow(
-                        selected = autoSelect,
-                        fastestLabel = fastest?.displayName?.takeIf { autoSelect },
-                        onClick = onSelectAuto,
-                    )
+        Box(Modifier.weight(1f)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().watchTouch(touch),
+                state = listState,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PingFabClearance),
+            ) {
+                if (queryKey.isEmpty() && domain == ConfigDomain.Home && servers.isNotEmpty()) {
+                    item(key = "auto-select") {
+                        SmartAutoSelectRow(
+                            selected = autoSelect,
+                            fastestLabel = fastest?.displayName?.takeIf { autoSelect },
+                            onClick = onSelectAuto,
+                        )
+                    }
+                }
+                if (servers.isNotEmpty()) {
+                    item(key = "heading") {
+                        SectionLabel(
+                            text = if (queryKey.isEmpty()) {
+                                stringResource(R.string.hv_all_servers)
+                            } else {
+                                stringResource(R.string.hv_search_results, visible.size)
+                            },
+                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
+                        )
+                    }
+                }
+
+                when {
+                    loading && servers.isEmpty() -> item(key = "loading") {
+                        EmptyState(
+                            icon = AppIcon.Refresh,
+                            title = stringResource(R.string.hv_loading_title),
+                            body = stringResource(R.string.hv_loading_body),
+                        )
+                    }
+
+                    servers.isEmpty() -> item(key = "empty") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            EmptyState(
+                                icon = AppIcon.Globe,
+                                title = stringResource(R.string.hv_empty_title),
+                                body = stringResource(R.string.hv_empty_body),
+                            )
+                            PrimaryButton(
+                                text = stringResource(R.string.hv_source_add),
+                                onClick = onAddSource,
+                            )
+                        }
+                    }
+
+                    visible.isEmpty() -> item(key = "no-results") {
+                        EmptyState(
+                            icon = AppIcon.Search,
+                            title = stringResource(R.string.hv_empty_search_title),
+                            body = stringResource(R.string.hv_empty_search_body),
+                        )
+                    }
+
+                    else -> items(
+                        items = visible,
+                        key = { it.guid },
+                        contentType = { "server" },
+                    ) { server ->
+                        ServerRow(
+                            name = server.displayName,
+                            countryCode = server.countryCode,
+                            selected = !autoSelect && server.guid == selectedGuid,
+                            onClick = { onSelect(server.guid) },
+                        ) {
+                            PingBadge(pingMs = ping.of(server), valueMinWidth = PingColumnWidth)
+                        }
+                    }
                 }
             }
             if (servers.isNotEmpty()) {
-                item(key = "heading") {
-                    SectionLabel(
-                        text = if (queryKey.isEmpty()) {
-                            stringResource(R.string.hv_all_servers)
-                        } else {
-                            stringResource(R.string.hv_search_results, visible.size)
-                        },
-                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
-                    )
-                }
-            }
-
-            when {
-                loading && servers.isEmpty() -> item(key = "loading") {
-                    EmptyState(
-                        icon = AppIcon.Refresh,
-                        title = stringResource(R.string.hv_loading_title),
-                        body = stringResource(R.string.hv_loading_body),
-                    )
-                }
-
-                servers.isEmpty() -> item(key = "empty") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        EmptyState(
-                            icon = AppIcon.Globe,
-                            title = stringResource(R.string.hv_empty_title),
-                            body = stringResource(R.string.hv_empty_body),
-                        )
-                        PrimaryButton(
-                            text = stringResource(R.string.hv_source_add),
-                            onClick = onAddSource,
-                        )
-                    }
-                }
-
-                visible.isEmpty() -> item(key = "no-results") {
-                    EmptyState(
-                        icon = AppIcon.Search,
-                        title = stringResource(R.string.hv_empty_search_title),
-                        body = stringResource(R.string.hv_empty_search_body),
-                    )
-                }
-
-                else -> items(
-                    items = visible,
-                    key = { it.guid },
-                    contentType = { "server" },
-                ) { server ->
-                    ServerRow(
-                        name = server.displayName,
-                        countryCode = server.countryCode,
-                        selected = !autoSelect && server.guid == selectedGuid,
-                        onClick = { onSelect(server.guid) },
-                    ) {
-                        PingBadge(pingMs = server.pingMs, valueMinWidth = PingColumnWidth)
-                    }
+                Box(Modifier.matchParentSize().navigationBarsPadding()) {
+                    PingFab(progress = ping.progressOf(domain), enabled = pingEnabled, onClick = onPing)
                 }
             }
         }

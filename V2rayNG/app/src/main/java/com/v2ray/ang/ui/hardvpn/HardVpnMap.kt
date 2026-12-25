@@ -12,6 +12,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -40,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -66,11 +72,16 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -437,11 +448,17 @@ fun ColumnScope.ListSheet(content: @Composable ColumnScope.() -> Unit) {
 
 /**
  * Marker of the server on the map: its flag in a white rim and a ring that follows the engine
- * state. [phase] is only mirrored; the marker is not a control.
+ * state. A tap does what the large connect button does at that moment.
  */
 @Composable
-fun FlagMarker(countryCode: String, phase: ConnectionPhase, animate: Boolean, diameter: Dp) {
-    MarkerRing(HomeMapTheme, phase, animate, diameter) {
+fun FlagMarker(
+    countryCode: String,
+    phase: ConnectionPhase,
+    animate: Boolean,
+    diameter: Dp,
+    onClick: () -> Unit,
+) {
+    MarkerRing(HomeMapTheme, phase, animate, diameter, onClick) {
         Box(
             Modifier.size(diameter * 0.6f).background(Color.White, CircleShape),
             contentAlignment = Alignment.Center,
@@ -456,9 +473,16 @@ private val MarkDisc = Brush.verticalGradient(listOf(Color(0xFF12307A), Color(0x
 
 /** Marker without a place: the dragon for WireGuard, the logo when the country is unknown. */
 @Composable
-fun EmblemMarker(dragon: Boolean, phase: ConnectionPhase, animate: Boolean, diameter: Dp) {
+fun EmblemMarker(
+    dragon: Boolean,
+    phase: ConnectionPhase,
+    animate: Boolean,
+    diameter: Dp,
+    onClick: () -> Unit,
+    label: String = connectActionText(phase),
+) {
     val theme = if (dragon) WireGuardMapTheme else HomeMapTheme
-    MarkerRing(theme, phase, animate, diameter) {
+    MarkerRing(theme, phase, animate, diameter, onClick, label) {
         val disc = diameter * 0.84f
         Box(
             Modifier.size(disc).background(if (dragon) DragonDisc else MarkDisc, CircleShape),
@@ -482,6 +506,8 @@ private fun MarkerRing(
     phase: ConnectionPhase,
     animate: Boolean,
     diameter: Dp,
+    onClick: () -> Unit,
+    label: String = connectActionText(phase),
     content: @Composable () -> Unit,
 ) {
     val accent = if (phase == ConnectionPhase.Connected) theme.connected.accent else theme.idle.accent
@@ -496,9 +522,18 @@ private fun MarkerRing(
             ripple.animateTo(1f, tween(1_100, easing = LinearOutSlowInEasing))
         }
     }
+    val status = connectionStatusText(phase)
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale = animateFloatAsState(if (pressed) 0.95f else 1f, tween(120), label = "markerPress")
     Box(
         modifier = Modifier
             .size(diameter)
+            .graphicsLayer {
+                scaleX = pressScale.value
+                scaleY = pressScale.value
+            }
             .drawBehind {
                 val radius = size.minDimension / 2f
                 val wave = ripple.value
@@ -508,6 +543,18 @@ private fun MarkerRing(
                 drawCircle(accent, radius * 1.26f, alpha = 0.09f)
                 drawCircle(accent, radius, alpha = 0.15f)
                 drawCircle(accent, radius, alpha = 0.6f, style = Stroke(1.5.dp.toPx()))
+                if (focused) drawCircle(Color.White, radius, style = Stroke(3.dp.toPx()))
+            }
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = Color.White),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = label
+                stateDescription = status
             },
         contentAlignment = Alignment.Center,
     ) {

@@ -82,9 +82,9 @@ fun HomeScreen(
         markerDiameter = if (code != null) FlagMarkerDiameter else EmblemMarkerDiameter,
         marker = { diameter ->
             if (code != null) {
-                FlagMarker(code, state.phase, isResumed, diameter)
+                FlagMarker(code, state.phase, isResumed, diameter, onToggleConnection)
             } else {
-                EmblemMarker(server?.kind == RecentKind.WireGuard, state.phase, isResumed, diameter)
+                EmblemMarker(server?.kind == RecentKind.WireGuard, state.phase, isResumed, diameter, onToggleConnection)
             }
         },
         captionHeight = 86.dp,
