@@ -22,7 +22,6 @@ private const val ICON_GRID = 24f
  * [mirrored] icons point along the reading direction and flip in right-to-left layouts.
  */
 enum class AppIcon(pathData: String, val mirrored: Boolean = false) {
-    Shield("M12 3L19.5 5.8V11.5C19.5 16.1 16.4 19.5 12 21C7.6 19.5 4.5 16.1 4.5 11.5V5.8Z M8.8 12L11.1 14.3L15.3 9.9"),
     Download("M12 4.5V18.5 M6 12.5L12 18.5L18 12.5"),
     Upload("M12 19.5V5.5 M6 11.5L12 5.5L18 11.5"),
     Globe("M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z M3 12H21 M12 3C14.5 5.6 15.8 8.7 15.8 12S14.5 18.4 12 21C9.5 18.4 8.2 15.3 8.2 12S9.5 5.6 12 3Z"),

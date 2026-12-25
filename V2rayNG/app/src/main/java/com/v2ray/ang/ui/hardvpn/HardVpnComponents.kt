@@ -51,12 +51,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -350,14 +352,23 @@ fun CountryFlagChip(
     }
 }
 
-/** Symbol of a WireGuard profile, which has no known country. */
+private val DragonBadgeDisc = Brush.verticalGradient(listOf(Color(0xFF241216), Color(0xFF0A0A0D)))
+
+/** The WireGuard dragon, a small copy of the big round button. Its profiles have no known country. */
 @Composable
-fun WireGuardBadge(size: Dp, icon: AppIcon = AppIcon.Shield) {
+fun WireGuardBadge(size: Dp) {
     Box(
-        modifier = Modifier.size(size).background(Color(0xFF3A1A70), CircleShape),
+        modifier = Modifier
+            .size(size)
+            .background(DragonBadgeDisc, CircleShape)
+            .border(1.25.dp, Color(0xFFE0303A), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        DrawIcon(icon, Color(0xFFD7A8FF), Modifier.size(size * 0.52f))
+        Image(
+            painter = painterResource(R.drawable.ic_wireguard_dragon_small),
+            contentDescription = null,
+            modifier = Modifier.size(size * 0.72f),
+        )
     }
 }
 
@@ -530,7 +541,7 @@ private fun NavigationItem(
     val icon = when (destination) {
         HardVpnDestination.Home -> AppIcon.Home
         HardVpnDestination.ExploreVpn -> AppIcon.Globe
-        HardVpnDestination.WireGuard -> AppIcon.Shield
+        HardVpnDestination.WireGuard -> null
         HardVpnDestination.OpenVpn -> AppIcon.OpenVpn
     }
     val title = stringResource(
@@ -563,11 +574,18 @@ private fun NavigationItem(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            DrawIcon(
-                icon = icon,
-                color = if (selected) Color.White else Muted,
-                modifier = Modifier.size(21.dp),
-            )
+            val tint = if (selected) Color.White else Muted
+            if (icon != null) {
+                DrawIcon(icon = icon, color = tint, modifier = Modifier.size(21.dp))
+            } else {
+                // One colour like the other icons; the shaded dragon is unreadable at this size.
+                Image(
+                    painter = painterResource(R.drawable.ic_wireguard_dragon_small),
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                    colorFilter = ColorFilter.tint(tint),
+                )
+            }
         }
         Text(
             text = title,

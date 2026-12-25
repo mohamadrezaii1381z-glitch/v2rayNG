@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -400,7 +401,7 @@ private fun WgRow(
     title: String,
     enabled: Boolean,
     onClick: () -> Unit,
-    icon: AppIcon = AppIcon.Shield,
+    icon: AppIcon? = null,
     trailing: @Composable () -> Unit,
 ) {
     Row(
@@ -420,7 +421,16 @@ private fun WgRow(
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WireGuardBadge(38.dp, icon)
+            if (icon == null) {
+                WireGuardBadge(38.dp)
+            } else {
+                Box(
+                    modifier = Modifier.size(38.dp).background(Color(0xFF3A1A70), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DrawIcon(icon, Color(0xFFD7A8FF), Modifier.size(20.dp))
+                }
+            }
             Text(
                 text = title,
                 modifier = Modifier.weight(1f).padding(horizontal = 13.dp),
