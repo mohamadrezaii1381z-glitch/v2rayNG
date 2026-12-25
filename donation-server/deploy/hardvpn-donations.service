@@ -1,0 +1,24 @@
+[Unit]
+Description=HardVPN donated servers
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/hardvpn-donations
+ExecStart=/usr/bin/node server.mjs
+EnvironmentFile=/etc/hardvpn-donations.env
+Environment=DATA_DIR=/var/lib/hardvpn-donations TRUST_PROXY=1
+DynamicUser=yes
+StateDirectory=hardvpn-donations
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -9,6 +9,10 @@ export const MAX_PENDING = 500;
 const MAX_XRAY = 500;
 // OpenVpnFeedParser keeps at most this many servers.
 const MAX_OPENVPN = 300;
+// Failed checks in a row; one check every six hours.
+const HIDE_AFTER = 3;
+const DROP_PENDING_AFTER = 12;
+const DROP_APPROVED_AFTER = 120;
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
@@ -36,39 +40,72 @@ export class Store {
     return this.state.donations.filter((donation) => donation.status === status);
   }
 
-  /** Returns the one-time removal code, or the reason nothing was stored. */
-  add(parsed, country, consentVersion) {
-    if (this.list('pending').length >= MAX_PENDING) return { error: 'full' };
-    if (this.state.donations.some((other) => other.fingerprint === parsed.fingerprint)) {
-      return { error: 'duplicate' };
-    }
-    const code = randomBytes(18).toString('base64url');
-    const donation = {
-      id: randomUUID(),
-      number: this.state.nextNumber,
-      status: 'pending',
-      kind: parsed.kind,
-      protocol: parsed.protocol,
-      config: parsed.config,
-      warnings: parsed.warnings,
-      fingerprint: parsed.fingerprint,
-      country,
-      consentVersion,
-      submittedAt: new Date().toISOString(),
-      removalHash: sha256(code),
-    };
-    this.commit({
-      ...this.state,
-      nextNumber: donation.number + 1,
-      donations: [...this.state.donations, donation],
-    });
-    return { code };
+  get(id) {
+    return this.state.donations.find((donation) => donation.id === id);
   }
 
+  /**
+   * Stores the configurations of one donor under one removal code.
+   * Returns { code, ids, duplicates }, or { error } when nothing was stored.
+   */
+  add(parsed, { country, channel, consentVersion }) {
+    const known = new Set(this.state.donations.map((other) => other.fingerprint));
+    const fresh = parsed.filter((item) => !known.has(item.fingerprint));
+    if (!fresh.length) return { error: 'duplicate' };
+    if (this.list('pending').length + fresh.length > MAX_PENDING) return { error: 'full' };
+    const code = randomBytes(18).toString('base64url');
+    const submittedAt = new Date().toISOString();
+    const donations = fresh.map((item, index) => ({
+      id: randomUUID(),
+      number: this.state.nextNumber + index,
+      status: 'pending',
+      kind: item.kind,
+      protocol: item.protocol,
+      config: item.config,
+      warnings: item.warnings,
+      fingerprint: item.fingerprint,
+      country,
+      channel,
+      consentVersion,
+      submittedAt,
+      removalHash: sha256(code),
+    }));
+    this.commit({
+      ...this.state,
+      nextNumber: this.state.nextNumber + donations.length,
+      donations: [...this.state.donations, ...donations],
+    });
+    return { code, ids: donations.map(({ id }) => id), duplicates: parsed.length - fresh.length };
+  }
+
+  update(id, change) {
+    this.commit({
+      ...this.state,
+      donations: this.state.donations.map((donation) => donation.id === id ? { ...donation, ...change(donation) } : donation),
+    });
+  }
+
+  /** Publishes a server whose latest automatic check passed. Others stay as they are. */
   approve(id) {
-    const approve = (donation) => donation.id === id && donation.status === 'pending'
-      ? { ...donation, status: 'approved', approvedAt: new Date().toISOString() } : donation;
-    this.commit({ ...this.state, donations: this.state.donations.map(approve) });
+    const donation = this.get(id);
+    if (donation?.status !== 'pending' || !donation.check?.ok) return false;
+    this.update(id, () => ({ status: 'approved', approvedAt: new Date().toISOString() }));
+    return true;
+  }
+
+  /** Saves a check result. A server that keeps failing leaves the lists first and is then deleted. */
+  recordCheck(id, { ok, reason = '', country }) {
+    const donation = this.get(id);
+    if (!donation) return;
+    const failures = ok ? 0 : (donation.check?.failures ?? 0) + 1;
+    if (failures >= (donation.status === 'pending' ? DROP_PENDING_AFTER : DROP_APPROVED_AFTER)) {
+      this.removeById(id);
+      return;
+    }
+    this.update(id, () => ({
+      check: { ok, reason, failures, at: new Date().toISOString() },
+      ...(country && { country }),
+    }));
   }
 
   /**
@@ -81,7 +118,9 @@ export class Store {
     const removedAt = new Date().toISOString();
     const receipts = this.state.donations
       .filter((donation) => donation.status === 'approved' && matches(donation))
-      .map(({ fingerprint, consentVersion, submittedAt }) => ({ fingerprint, consentVersion, submittedAt, removedAt }));
+      .map(({ fingerprint, channel, consentVersion, submittedAt }) => ({
+        fingerprint, channel, consentVersion, submittedAt, removedAt,
+      }));
     this.commit({ ...this.state, donations: kept, receipts: [...this.state.receipts, ...receipts] });
     return true;
   }
@@ -96,7 +135,8 @@ export class Store {
   }
 
   rebuildFeeds() {
-    const newestFirst = this.list('approved').sort((a, b) => b.number - a.number);
+    const newestFirst = this.list('approved').filter((d) => d.check.failures < HIDE_AFTER)
+      .sort((a, b) => b.number - a.number);
     const links = newestFirst.filter((d) => d.kind === 'xray').slice(0, MAX_XRAY)
       .map((d) => withName(d.config, `${publicCountry(d.country)} ${d.number}`));
     // The column names are the ones OpenVpnFeedParser looks for. '*end' tells the app that an

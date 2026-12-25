@@ -3,8 +3,10 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { InvalidConfig, parseDonation } from './config.mjs';
+import { InvalidConfig, parseDonation, parseMessage } from './config.mjs';
 import { createApp } from './server.mjs';
+import { Intake } from './intake.mjs';
+import { Monitor } from './monitor.mjs';
 import { MAX_PENDING, Store } from './store.mjs';
 
 const PASSWORD = 'correct-horse-battery';
@@ -23,12 +25,17 @@ AAAA
 const vmess = (fields) => `vmess://${Buffer.from(JSON.stringify(fields)).toString('base64')}`;
 const CONSENT = { owner: 'yes', sharing: 'yes', risk: 'yes', privacy: 'yes' };
 
-let directory; let store; let server; let base;
+/** Stands in for check.mjs, which check.test.mjs covers with real servers. */
+const checker = { result: { ok: true }, online: true, check: async () => checker.result, isOnline: async () => checker.online };
+
+let directory; let store; let monitor; let intake; let server; let base;
 
 before(async () => {
   directory = mkdtempSync(join(tmpdir(), 'donations-'));
   store = new Store(directory);
-  server = createApp({ store, adminPassword: PASSWORD, trustProxy: true });
+  monitor = new Monitor({ store, checker });
+  intake = new Intake({ store, monitor });
+  server = createApp({ store, intake, adminPassword: PASSWORD, trustProxy: true });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -56,6 +63,7 @@ test('a donation is published only after approval and disappears on withdrawal',
   const code = codeIn(await response.text());
   assert.equal(await xrayFeed(), '');
 
+  await monitor.running;
   const [pending] = store.list('pending');
   assert.equal((await post('/admin', { id: pending.id, action: 'approve' }, auth)).status, 303);
   assert.equal(await xrayFeed(), `${VLESS}#Germany%20${pending.number}`);
@@ -67,7 +75,7 @@ test('a donation is published only after approval and disappears on withdrawal',
   assert.ok(!saved.includes(UUID));
   const { receipts } = JSON.parse(saved);
   assert.equal(receipts.length, 1);
-  assert.deepEqual(Object.keys(receipts[0]), ['fingerprint', 'consentVersion', 'submittedAt', 'removedAt']);
+  assert.deepEqual(Object.keys(receipts[0]), ['fingerprint', 'channel', 'consentVersion', 'submittedAt', 'removedAt']);
   assert.equal(receipts[0].fingerprint, pending.fingerprint);
 });
 
@@ -80,6 +88,7 @@ test('every consent is required and nothing is stored without it', async () => {
 
 test('an OpenVPN donation becomes a row of the list the app parses', async () => {
   await donate(OVPN);
+  await monitor.running;
   const [pending] = store.list('pending');
   store.approve(pending.id);
   const [header, row] = (await (await fetch(`${base}/feed/openvpn`)).text()).split('\n');
@@ -189,18 +198,85 @@ test('unchanged feeds answer 304 and unknown pages 404', async () => {
 test('the queue is bounded, private and survives a restart', () => {
   const own = mkdtempSync(join(tmpdir(), 'donations-'));
   const first = new Store(own);
-  for (let i = 0; i < 3; i++) first.add(parseDonation(VLESS.replace('443', `${1000 + i}`)), 'DE', 1);
-  first.approve(first.list('pending')[0].id);
+  const details = { country: 'DE', channel: 'web', consentVersion: 1 };
+  for (let i = 0; i < 3; i++) first.add([parseDonation(VLESS.replace('443', `${1000 + i}`))], details);
+  const [{ id }] = first.list('pending');
+  assert.equal(first.approve(id), false, 'not checked yet');
+  first.recordCheck(id, { ok: true });
+  assert.equal(first.approve(id), true);
   const reopened = new Store(own);
   assert.equal(reopened.list('approved').length, 1);
   assert.deepEqual(reopened.feeds, first.feeds);
   assert.equal(statSync(join(own, 'donations.json')).mode & 0o777, 0o600);
   reopened.state.donations = Array.from({ length: MAX_PENDING }, () => ({ status: 'pending' }));
-  assert.equal(reopened.add(parseDonation(VLESS), 'DE', 1).error, 'full');
+  assert.equal(reopened.add([parseDonation(VLESS)], details).error, 'full');
   rmSync(own, { recursive: true });
 });
 
 test('a weak admin password stops the start', () => {
-  assert.throws(() => createApp({ store, adminPassword: 'short' }));
-  assert.throws(() => createApp({ store }));
+  assert.throws(() => createApp({ store, intake, adminPassword: 'short' }));
+  assert.throws(() => createApp({ store, intake }));
+});
+
+test('settings that could lead elsewhere are refused', () => {
+  const extra = encodeURIComponent('{"downloadSettings":{"address":"10.0.0.1"}}');
+  for (const config of [`${VLESS}&type=xhttp&extra=${extra}`, `${VLESS}&fm=x`, `${VLESS}&type=kcp`,
+    vmess({ add: 'a.hardvpn-test.net', port: 443, id: UUID, net: 'quic' }), OVPN.replace('client', 'client\nauth none')]) {
+    assert.throws(() => parseDonation(config), InvalidConfig, config);
+  }
+});
+
+test('a message may hold several links between other text', () => {
+  const second = VLESS.replace('443', '8443');
+  const { parsed, errors } = parseMessage([`سلام\n${VLESS}#a b\nو (<${second}>) ${VLESS} vless://bad`]);
+  assert.deepEqual(parsed.map(({ config }) => config), [VLESS, second]);
+  assert.equal(errors.length, 1);
+  assert.deepEqual(parseMessage(['hello']), { parsed: [], errors: [] });
+  assert.equal(parseMessage([Array.from({ length: 12 }, (_, i) => VLESS.replace('443', `${2000 + i}`)).join('\n')]).parsed.length, 10);
+  assert.equal(parseMessage([OVPN]).parsed[0].kind, 'openvpn');
+});
+
+test('only a checked server is published, and a failing one is hidden and then deleted', async () => {
+  const own = mkdtempSync(join(tmpdir(), 'donations-'));
+  const local = new Store(own);
+  const { ids: [id], code } = local.add([parseDonation(VLESS)], { country: '', channel: 'telegram', consentVersion: 1 });
+  local.recordCheck(id, { ok: false, reason: 'x' });
+  assert.equal(local.approve(id), false);
+  local.recordCheck(id, { ok: true, country: 'FR' });
+  assert.equal(local.approve(id), true);
+  const shown = () => Buffer.from(local.feeds.xray.body, 'base64').toString();
+  assert.match(shown(), /#France/);
+  for (let i = 0; i < 2; i++) local.recordCheck(id, { ok: false });
+  assert.match(shown(), /#France/);
+  local.recordCheck(id, { ok: false });
+  assert.equal(shown(), '');
+  local.recordCheck(id, { ok: true });
+  assert.match(shown(), /#France/);
+  for (let i = 0; i < 120; i++) local.recordCheck(id, { ok: false });
+  assert.equal(local.get(id), undefined);
+  assert.equal(local.state.receipts.length, 1);
+  assert.equal(local.state.receipts[0].channel, 'telegram');
+  assert.equal(local.removeByCode(code), false);
+  rmSync(own, { recursive: true });
+});
+
+test('our own outage is not held against a server, and publishing alone needs autoPublish', async () => {
+  const own = mkdtempSync(join(tmpdir(), 'donations-'));
+  const local = new Store(own);
+  const details = { country: '', channel: 'email', consentVersion: 1 };
+  const { ids: [id] } = local.add([parseDonation(VLESS)], details);
+  const manual = new Monitor({ store: local, checker });
+  Object.assign(checker, { result: { ok: false }, online: false });
+  manual.enqueue(id);
+  await manual.running;
+  assert.equal(local.get(id).check, undefined);
+  Object.assign(checker, { result: { ok: true }, online: true });
+  manual.enqueue(id);
+  await manual.running;
+  assert.equal(local.get(id).status, 'pending');
+  const automatic = new Monitor({ store: local, checker, autoPublish: true });
+  automatic.enqueue(id);
+  await automatic.running;
+  assert.equal(local.get(id).status, 'approved');
+  rmSync(own, { recursive: true });
 });
