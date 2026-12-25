@@ -105,7 +105,7 @@ fun HomeScreen(
     ) {
         ConnectionStatus(state.phase, state.sessionStartedAt, state.statusMessage)
         Spacer(Modifier.height(14.dp))
-        ServerCard(server, country, state.autoSelect, onServerCardClick)
+        ServerCard(server, country, state.autoSelect, homeFallback(state) != null, onServerCardClick)
         Spacer(Modifier.height(12.dp))
         ConnectAction(phase = state.phase, onClick = onToggleConnection)
         RecentServers(state = state, onSelect = onRecentClick)
@@ -142,7 +142,13 @@ private fun PremiumPill(onClick: () -> Unit) {
 
 /** The server in use or used next. The whole card is one action that opens the server list. */
 @Composable
-private fun ServerCard(server: HomeServer?, country: String?, autoSelect: Boolean, onClick: () -> Unit) {
+private fun ServerCard(
+    server: HomeServer?,
+    country: String?,
+    autoSelect: Boolean,
+    hasServers: Boolean,
+    onClick: () -> Unit,
+) {
     val subtitle = when (server?.kind) {
         null -> null
         RecentKind.WireGuard, RecentKind.OpenVpn, RecentKind.Explore -> stringResource(server.kind.label)
@@ -166,7 +172,7 @@ private fun ServerCard(server: HomeServer?, country: String?, autoSelect: Boolea
         Column(modifier = Modifier.weight(1f).padding(horizontal = 13.dp)) {
             Text(
                 text = country ?: server?.name?.ifBlank { null }
-                    ?: stringResource(if (autoSelect) R.string.hv_server_fastest else R.string.hv_server_none),
+                    ?: stringResource(if (hasServers) R.string.hv_server_fastest else R.string.hv_server_none),
                 color = Color.White,
                 fontSize = 17.sp,
                 lineHeight = 26.sp,
