@@ -88,6 +88,7 @@ fun OpenVpnScreen(
     val selected = remember(labelled, selectedId) { labelled.firstOrNull { it.row.id == selectedId } }
 
     HardVpnPage(
+        backdrop = { MapStrip() },
         bottomBar = {
             if (servers.isNotEmpty()) {
                 ConnectBar(
@@ -144,43 +145,45 @@ fun OpenVpnScreen(
             return@HardVpnPage
         }
 
-        if (refreshFailed) {
-            ListBanner(stringResource(R.string.hv_openvpn_refresh_failed), AppIcon.Info, Gold, Gold)
-        } else if (lastUpdatedAt > 0L) {
-            ListBanner(
-                text = stringResource(R.string.hv_last_update, updateMoment(lastUpdatedAt, locale)),
-                icon = AppIcon.Check,
-                accent = HardGreen,
-                textColor = Color(0xFFBFF5E0),
+        ListSheet {
+            if (refreshFailed) {
+                ListBanner(stringResource(R.string.hv_openvpn_refresh_failed), AppIcon.Info, Gold, Gold)
+            } else if (lastUpdatedAt > 0L) {
+                ListBanner(
+                    text = stringResource(R.string.hv_last_update, updateMoment(lastUpdatedAt, locale)),
+                    icon = AppIcon.Check,
+                    accent = HardGreen,
+                    textColor = Color(0xFFBFF5E0),
+                )
+            }
+            SearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.hv_search_hint),
+                modifier = Modifier.padding(horizontal = 20.dp),
             )
-        }
-        SearchField(
-            query = query,
-            onQueryChange = { query = it },
-            placeholder = stringResource(R.string.hv_search_hint),
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
-        ) {
-            if (visible.isEmpty()) {
-                item(key = "no-results") {
-                    EmptyState(
-                        icon = AppIcon.Search,
-                        title = stringResource(R.string.hv_empty_search_title),
-                        body = stringResource(R.string.hv_empty_search_body),
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
+            ) {
+                if (visible.isEmpty()) {
+                    item(key = "no-results") {
+                        EmptyState(
+                            icon = AppIcon.Search,
+                            title = stringResource(R.string.hv_empty_search_title),
+                            body = stringResource(R.string.hv_empty_search_body),
+                        )
+                    }
+                }
+                items(items = visible, key = { it.row.id }, contentType = { "server" }) { server ->
+                    ServerRow(
+                        name = server.label,
+                        countryCode = server.row.countryCode,
+                        selected = server.row.id == selectedId,
+                        onClick = { onSelect(server.row.id) },
+                        caption = stringResource(R.string.hv_public_server),
                     )
                 }
-            }
-            items(items = visible, key = { it.row.id }, contentType = { "server" }) { server ->
-                ServerRow(
-                    name = server.label,
-                    countryCode = server.row.countryCode,
-                    selected = server.row.id == selectedId,
-                    onClick = { onSelect(server.row.id) },
-                    caption = stringResource(R.string.hv_public_server),
-                )
             }
         }
     }

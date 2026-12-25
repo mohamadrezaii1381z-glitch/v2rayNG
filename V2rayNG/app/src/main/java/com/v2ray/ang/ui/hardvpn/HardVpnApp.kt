@@ -159,7 +159,6 @@ fun HardVpnApp(
                     onAboutClick = onAboutRequest,
                     onSampleTraffic = { viewModel.sampleTraffic() },
                     onDestination = { viewModel.onDestinationSelected(it) },
-                    onRefreshHome = { viewModel.refreshDomain(ConfigDomain.Home) },
                 )
 
                 HardVpnDestination.ExploreVpn -> ExploreVpnScreen(

@@ -9,9 +9,6 @@
     <string name="hv_status_connecting">در حال اتصال…</string>
     <string name="hv_status_disconnecting">در حال قطع اتصال…</string>
     <string name="hv_status_error">اتصال ناموفق بود</string>
-    <string name="hv_hint_connect">برای اتصال لمس کنید</string>
-    <string name="hv_hint_cancel">برای لغو لمس کنید</string>
-    <string name="hv_hint_retry">برای تلاش دوباره لمس کنید</string>
     <string name="hv_action_connect">اتصال</string>
     <string name="hv_action_disconnect">قطع اتصال</string>
     <string name="hv_action_cancel">لغو</string>
@@ -65,7 +62,7 @@
     <string name="hv_updated_minutes">%1$d دقیقه پیش به‌روز شد</string>
     <string name="hv_updated_hours">%1$d ساعت پیش به‌روز شد</string>
     <string name="hv_updated_days">%1$d روز پیش به‌روز شد</string>
-    <string name="hv_wireguard_subtitle">WARP رایگان با AmneziaWG</string>
+    <string name="hv_wireguard_profile">پروفایل وایرگارد</string>
     <string name="hv_openvpn_subtitle">فهرست سرورها هر روز به‌روز می‌شود</string>
     <string name="hv_openvpn_empty_body">برای شروع، فهرست سرورها را دریافت کنید.</string>
     <string name="hv_openvpn_refresh_failed">به‌روزرسانی ناموفق بود. فهرست قبلی نمایش داده می‌شود.</string>
@@ -78,12 +75,12 @@
     <string name="hv_sponsors_empty">هنوز حامی‌ای نیست</string>
     <string name="hv_sponsors_body">حامیان و لینک‌های پشتیبانی اینجا نمایش داده می‌شوند.</string>
     <string name="hv_selected">انتخاب‌شده</string>
-    <string name="hv_profiles">پروفایل‌ها</string>
     <string name="hv_sort">مرتب‌سازی</string>
     <string name="hv_last_update">آخرین به‌روزرسانی: %1$s</string>
     <string name="hv_server_fastest">سریع‌ترین سرور</string>
-    <string name="hv_server_fastest_short">سریع‌ترین</string>
-    <string name="hv_server_change">تغییر سرور</string>
+    <string name="hv_server_change">تغییر</string>
     <string name="hv_recents">سرورهای اخیر</string>
     <string name="hv_recents_empty">سرورهایی که به آن‌ها وصل شوید اینجا می‌آیند.</string>
+    <string name="hv_action_cancel_connect">لغو اتصال</string>
+    <string name="hv_my_profiles">پروفایل‌های من</string>
 </resources>

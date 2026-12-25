@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -61,13 +63,16 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -83,15 +88,15 @@ import java.util.Locale
 /** Page frame: brand background, safe insets, keyboard-aware content and pinned bottom bars. */
 @Composable
 fun HardVpnPage(
-    backdrop: Modifier = Modifier,
+    backdrop: @Composable BoxScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = Navy, contentColor = Color.White) {
+        Box(content = backdrop)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(backdrop)
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Top + WindowInsetsSides.Horizontal
@@ -344,6 +349,34 @@ fun CountryFlagChip(
     }
 }
 
+/** Symbol of a WireGuard profile, which has no known country. */
+@Composable
+fun WireGuardBadge(size: Dp, icon: AppIcon = AppIcon.Shield) {
+    Box(
+        modifier = Modifier.size(size).background(Color(0xFF3A1A70), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        DrawIcon(icon, Color(0xFFD7A8FF), Modifier.size(size * 0.52f))
+    }
+}
+
+/** "HardVPN" with its second half in the section's colour. */
+@Composable
+fun BrandName(accent: Color, modifier: Modifier = Modifier) {
+    Text(
+        text = buildAnnotatedString {
+            append("Hard")
+            withStyle(SpanStyle(color = accent)) { append("VPN") }
+        },
+        modifier = modifier,
+        color = Color.White,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 /** One server in any list. Only safe fields are accepted; no technical detail can be shown. */
 @Composable
 fun ServerRow(
@@ -458,11 +491,12 @@ fun HardVpnBottomNavigation(
     selected: HardVpnDestination,
     compact: Boolean,
     onSelect: (HardVpnDestination) -> Unit,
+    background: Color = NavigationColor,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(NavigationColor),
+            .background(background),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
@@ -517,11 +551,11 @@ private fun NavigationItem(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 56.dp, height = 29.dp)
+                .size(width = 58.dp, height = 31.dp)
                 .then(
                     if (selected) {
                         Modifier.background(
-                            if (violet) Color(0xFF2C1657) else Color(0xFF12295C),
+                            if (violet) Color(0xFF7B35D8) else Color(0xFF1F5BFF),
                             CircleShape,
                         )
                     } else Modifier
@@ -530,20 +564,16 @@ private fun NavigationItem(
         ) {
             DrawIcon(
                 icon = icon,
-                color = when {
-                    !selected -> Muted
-                    violet -> Color(0xFFD7A6FF)
-                    else -> Color(0xFF5FA8FF)
-                },
+                color = if (selected) Color.White else Muted,
                 modifier = Modifier.size(21.dp),
             )
         }
         Text(
             text = title,
             color = if (selected) Color.White else Muted,
-            fontSize = 11.sp,
-            lineHeight = 17.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -718,6 +748,7 @@ fun PrimaryButton(
     outlined: Boolean = false,
     destructive: Boolean = false,
     sidePadding: Dp = 18.dp,
+    fill: Brush = PrimaryBrush,
 ) {
     val shape = remember { RoundedCornerShape(16.dp) }
     val contentColor = when {
@@ -734,7 +765,7 @@ fun PrimaryButton(
                     !enabled -> Modifier.background(ControlColor)
                     destructive -> Modifier.background(Color(0xFF3A1D26))
                     outlined -> Modifier.border(1.dp, ElectricBlue.copy(alpha = 0.6f), shape)
-                    else -> Modifier.background(PrimaryBrush)
+                    else -> Modifier.background(fill)
                 }
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)

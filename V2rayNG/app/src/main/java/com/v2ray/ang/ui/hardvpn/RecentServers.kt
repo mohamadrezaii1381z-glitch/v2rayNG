@@ -20,7 +20,7 @@ data class HomeServer(
 
 /** More than are shown, because entries whose server was deleted are skipped. */
 private const val MAX_STORED_RECENTS = 8
-const val MAX_SHOWN_RECENTS = 3
+const val MAX_SHOWN_RECENTS = 4
 
 /** Moves [entry] to the front, replacing an older record of the same server. */
 fun addRecent(entries: List<RecentEntry>, entry: RecentEntry): List<RecentEntry> =

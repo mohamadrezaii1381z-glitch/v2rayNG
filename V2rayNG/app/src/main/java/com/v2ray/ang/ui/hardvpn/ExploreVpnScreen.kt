@@ -62,6 +62,7 @@ fun ExploreVpnScreen(
     }
 
     HardVpnPage(
+        backdrop = { MapStrip() },
         bottomBar = {
             if (servers.isNotEmpty()) {
                 ConnectBar(
@@ -134,67 +135,69 @@ fun ExploreVpnScreen(
             return@HardVpnPage
         }
 
-        SearchField(
-            query = query,
-            onQueryChange = { query = it },
-            placeholder = stringResource(R.string.hv_search_hint),
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-        // The count moves to its own line when long labels leave no room for it.
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 5.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip(
-                    text = stringResource(R.string.hv_sort_ping),
-                    icon = AppIcon.Gauge,
-                    selected = sortByPing,
-                    onClick = { sortByPing = true },
-                )
-                ChoiceChip(
-                    text = stringResource(R.string.hv_sort_default),
-                    icon = null,
-                    selected = !sortByPing,
-                    onClick = { sortByPing = false },
-                )
-            }
-            Text(
-                text = stringResource(
-                    if (queryKey.isEmpty()) R.string.hv_server_count else R.string.hv_search_results,
-                    visible.size,
-                ),
-                color = Muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                maxLines = 1,
+        ListSheet {
+            SearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.hv_search_hint),
+                modifier = Modifier.padding(horizontal = 20.dp),
             )
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        ) {
-            if (visible.isEmpty()) {
-                item(key = "explore-empty-search") {
-                    EmptyState(
-                        icon = AppIcon.Search,
-                        title = stringResource(R.string.hv_empty_search_title),
-                        body = stringResource(R.string.hv_empty_search_body),
+            // The count moves to its own line when long labels leave no room for it.
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 5.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip(
+                        text = stringResource(R.string.hv_sort_ping),
+                        icon = AppIcon.Gauge,
+                        selected = sortByPing,
+                        onClick = { sortByPing = true },
+                    )
+                    ChoiceChip(
+                        text = stringResource(R.string.hv_sort_default),
+                        icon = null,
+                        selected = !sortByPing,
+                        onClick = { sortByPing = false },
                     )
                 }
+                Text(
+                    text = stringResource(
+                        if (queryKey.isEmpty()) R.string.hv_server_count else R.string.hv_search_results,
+                        visible.size,
+                    ),
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 1,
+                )
             }
-            items(items = visible, key = { it.guid }, contentType = { "server" }) { server ->
-                ServerRow(
-                    name = server.displayName,
-                    countryCode = server.countryCode,
-                    selected = server.guid == state.selectedExplore,
-                    onClick = { onSelect(server.guid) },
-                    caption = stringResource(R.string.hv_public_server),
-                ) {
-                    PingBadge(pingMs = server.pingMs, valueMinWidth = PingColumnWidth)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            ) {
+                if (visible.isEmpty()) {
+                    item(key = "explore-empty-search") {
+                        EmptyState(
+                            icon = AppIcon.Search,
+                            title = stringResource(R.string.hv_empty_search_title),
+                            body = stringResource(R.string.hv_empty_search_body),
+                        )
+                    }
+                }
+                items(items = visible, key = { it.guid }, contentType = { "server" }) { server ->
+                    ServerRow(
+                        name = server.displayName,
+                        countryCode = server.countryCode,
+                        selected = server.guid == state.selectedExplore,
+                        onClick = { onSelect(server.guid) },
+                        caption = stringResource(R.string.hv_public_server),
+                    ) {
+                        PingBadge(pingMs = server.pingMs, valueMinWidth = PingColumnWidth)
+                    }
                 }
             }
         }
