@@ -276,15 +276,13 @@ private fun ColumnScope.RecentServers(state: HardVpnUiState, onSelect: (HomeServ
         }
         return
     }
-    val countries = recents.map { countryName(it.countryCode) }
+    val titles = recentTitles(recents, recents.map { countryName(it.countryCode) })
     Row(Modifier.height(height)) {
         recents.forEachIndexed { index, server ->
-            // Two servers of one country are told apart by their own names.
-            val country = countries[index]?.takeIf { name -> countries.count { it == name } == 1 }
             key(server.kind, server.id) {
                 RecentTile(
                     server = server,
-                    title = country ?: server.name,
+                    title = titles[index],
                     onClick = { onSelect(server) },
                     modifier = Modifier.weight(1f),
                 )
@@ -319,7 +317,8 @@ private fun RecentTile(
             lineHeight = RecentTitleLine,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            // Similar names often differ only at the end.
+            overflow = TextOverflow.MiddleEllipsis,
         )
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             when (server.kind) {
