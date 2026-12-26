@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_welcome_step">Step %1$d of %2$d</string>
+    <string name="hv_welcome_continue">Continue</string>
+    <string name="hv_welcome_start">Accept and start</string>
+    <string name="hv_welcome_exit">Exit</string>
+    <string name="hv_terms_title">Terms of use</string>
+    <string name="hv_terms_service_title">The service</string>
+    <string name="hv_terms_service_body">HardVPN is provided by KAZEMIOM ENTERPRISES INC. It connects your phone to a VPN server that you choose. Free servers can be slow, stop working or be removed at any time, and no speed or availability is promised. To test the connection and update server lists, the app contacts Google, the source of each list and similar services. They see an IP address.</string>
+    <string name="hv_terms_use_title">Acceptable use</string>
+    <string name="hv_terms_use_body">Do not use the servers for attacks, spam, malware, fraud, child abuse material or to violate the rights of others. You are responsible for what you do through the connection and for the laws that apply to you.</string>
+    <string name="hv_terms_liability_title">No guarantee</string>
+    <string name="hv_terms_liability_body">No VPN makes you fully anonymous or safe. As far as the law allows, the service is provided as it is, without a guarantee, and KAZEMIOM ENTERPRISES INC. is not liable for damage caused by using it or by servers that others run. Nothing here removes rights that the law of your country gives you.</string>
+    <string name="hv_terms_license_title">Open source</string>
+    <string name="hv_terms_license_body">HardVPN is open source and licensed under GPLv3. The About page credits the projects it is built on. These terms are about the service and its servers and do not limit your rights under that licence. You do not need to accept them to use the source code or your own build of it.</string>
+    <string name="hv_terms_changes_title">Changes</string>
+    <string name="hv_terms_changes_body">If these terms change in an important way, the app shows them again and asks for your consent.</string>
+    <string name="hv_terms_accept">I accept the terms of use.</string>
+    <string name="hv_vpn_data_title">VPN and your data</string>
+    <string name="hv_vpn_data_use_title">What the VPN permission is for</string>
+    <string name="hv_vpn_data_use_body">HardVPN uses Android’s VPN service to send your phone’s internet traffic, except the sites below, to the server you choose. The app uses this traffic only for the connection and not for advertising.</string>
+    <string name="hv_vpn_data_direct_title">Sites that do not go through the VPN</string>
+    <string name="hv_vpn_data_direct_body">In Home and Explore, sites we recognise as Iranian, Chinese or Russian, and your local network, open directly. Those sites see your real IP address, and your internet provider can see that you open them. WireGuard and OpenVPN send these sites through the server too.</string>
+    <string name="hv_vpn_data_seen_title">What the owner of a server can see</string>
+    <string name="hv_vpn_data_seen_body">Your IP address, the names of the sites and services you open, the time and amount of traffic, and anything that is not encrypted.</string>
+    <string name="hv_vpn_data_public_title">Warning: servers of other people</string>
+    <string name="hv_vpn_data_public_body">Servers in Explore and OpenVPN belong to volunteers and other public sources, not to HardVPN. We do not control what their owners record or whom they give it to. If that could put you at risk, do not connect to them. WireGuard and WARP servers are run by Cloudflare or whoever gave you the configuration.</string>
+    <string name="hv_vpn_data_accept">I agree that my internet traffic, except the sites above, goes through the server I choose.</string>
+</resources>

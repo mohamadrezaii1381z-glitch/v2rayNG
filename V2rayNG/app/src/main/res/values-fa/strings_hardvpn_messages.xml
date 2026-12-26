@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardvpn_msg_wg_stop_unconfirmed">قطع شدن تونل WireGuard تأیید نشد. دوباره تلاش کنید.</string>
+    <string name="hardvpn_msg_wg_stopped">تونل WireGuard قطع شد</string>
+    <string name="hardvpn_msg_service_start_failed">سرویس VPN شروع نشد</string>
+    <string name="hardvpn_msg_select_manual">ابتدا یک پیکربندی دستی انتخاب کنید</string>
+    <string name="hardvpn_msg_auto_no_answer">هیچ سروری پاسخ نداد. اینترنت را بررسی کنید و دوباره بزنید.</string>
+    <string name="hardvpn_msg_server_not_encrypted">این سرور رمزنگاری ندارد و قابل استفاده نیست. سرور دیگری انتخاب کنید.</string>
+    <string name="hardvpn_msg_no_servers_yet">هنوز سروری نیست. اینترنت را بررسی و فهرست را به‌روز کنید.</string>
+    <string name="hardvpn_msg_previous_not_stopped">اتصال قبلی قطع نشد. دوباره تلاش کنید.</string>
+    <string name="hardvpn_msg_service_no_response">سرویس VPN پاسخ نداد. دوباره تلاش کنید.</string>
+    <string name="hardvpn_msg_refresh_failed">به‌روزرسانی انجام نشد. سرورهای قبلی حفظ شدند.</string>
+    <string name="hardvpn_msg_label_home">Home VPN</string>
+    <string name="hardvpn_msg_label_manual">ورود دستی</string>
+    <string name="hardvpn_msg_selected_reconnect">انتخاب شد. برای جابه‌جایی، دکمهٔ اتصال را بزنید.</string>
+    <string name="hardvpn_msg_no_explore_source">هنوز منبعی برای ExploreVPN اضافه نشده است</string>
+    <string name="hardvpn_msg_no_home_source">هنوز اشتراکی برای Home اضافه نشده است</string>
+    <string name="hardvpn_msg_source_empty">منبع ذخیره شد، ولی پیکربندی قابل استفاده‌ای نداشت</string>
+    <string name="hardvpn_msg_source_removed">منبع حذف شد</string>
+    <string name="hardvpn_msg_ping_nothing">هنوز سروری برای تست نیست</string>
+    <string name="hardvpn_msg_ping_disconnect_first">برای تست سرورها، اول اتصال VPN را قطع کنید</string>
+    <string name="hardvpn_msg_ping_offline">اینترنت وصل نیست</string>
+    <string name="hardvpn_msg_ping_no_answer">هیچ سروری پاسخ نداد. اینترنت را بررسی کنید و دوباره بزنید.</string>
+    <string name="hardvpn_msg_wg_rejected">موتور AmneziaWG این پیکربندی را نپذیرفت</string>
+    <string name="hardvpn_msg_wg_imported">پروفایل WireGuard وارد شد</string>
+    <string name="hardvpn_msg_wg_disconnect_first">ابتدا پروفایل فعال WireGuard را قطع کنید</string>
+    <string name="hardvpn_msg_wg_deleted">پروفایل WireGuard حذف شد</string>
+    <string name="hardvpn_msg_wg_missing">پروفایل WireGuard پیدا نشد. دوباره آن را وارد کنید.</string>
+    <string name="hardvpn_msg_wg_start_failed">تونل WireGuard شروع نشد</string>
+    <string name="hardvpn_msg_wg_no_handshake">سرور WireGuard به درخواست اتصال پاسخ نداد</string>
+    <string name="hardvpn_msg_unnamed_server">سرور بدون نام</string>
+    <string name="hardvpn_msg_url_required">لینک اشتراک را وارد کنید</string>
+    <string name="hardvpn_msg_url_unsupported">این لینک اشتراک پشتیبانی نمی‌شود</string>
+    <string name="hardvpn_msg_source_exists">این منبع از قبل وجود دارد</string>
+    <string name="hardvpn_msg_source_save_failed">منبع ذخیره نشد</string>
+    <string name="hardvpn_msg_wg_storage_unavailable">حافظهٔ امن در دسترس نیست. قفل گوشی را باز کنید و دوباره تلاش کنید.</string>
+    <string name="hardvpn_msg_wg_index_failed">فهرست پروفایل‌ها ذخیره نشد. فضای خالی گوشی را بررسی و دوباره تلاش کنید.</string>
+    <string name="hardvpn_msg_sources_partly_updated">منابع به‌روزشده: %1$d، ناموفق: %2$d. سرورهای قبلی حفظ شدند.</string>
+    <string name="hardvpn_msg_sources_updated">منابع به‌روزشده: %1$d</string>
+    <string name="hardvpn_msg_source_added">منبع اضافه شد. تعداد پیکربندی: %1$d</string>
+</resources>

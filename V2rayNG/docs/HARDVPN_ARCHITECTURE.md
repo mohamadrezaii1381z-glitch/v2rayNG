@@ -12,7 +12,7 @@
 ## 1. Fundamental architecture
 
 HardVPN is the original application, built on the v2rayNG codebase
-(applicationId `com.v2ray.ang`, see `V2rayNG/app/build.gradle.kts`), with its
+(applicationId `net.hardvpn.app`, code package `com.v2ray.ang`, see `V2rayNG/app/build.gradle.kts`), with its
 existing architecture, functionality and Xray-based connection system.
 
 WireGuard is **an additional, separate feature** added to that application.

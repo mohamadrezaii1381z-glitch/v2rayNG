@@ -1,33 +1,30 @@
 package com.v2ray.ang.ui.hardvpn
 
-import android.os.SystemClock
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -44,104 +42,105 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.v2ray.ang.R
 import kotlinx.coroutines.delay
 
+private const val CONNECTING_SWEEP = 100f
+
+@Composable
+fun connectionStatusText(phase: ConnectionPhase): String = stringResource(
+    when (phase) {
+        ConnectionPhase.Disconnected -> R.string.hv_status_disconnected
+        ConnectionPhase.Connecting -> R.string.hv_status_connecting
+        ConnectionPhase.Connected -> R.string.hv_status_connected
+        ConnectionPhase.Disconnecting -> R.string.hv_status_disconnecting
+        ConnectionPhase.Error -> R.string.hv_status_error
+    }
+)
+
+/** Room for two lines, whatever is shown, so the controls below never move. */
+private val DetailHeight = 40.sp
+
 /**
- * Connection panel transcribed from the design: real timer, real state label and the
- * circular power control with its rotating ring.
+ * State badge and headline, with one detail below: the timer, the engine's reason or a short hint.
+ * The block has the same height in every state, so connecting never resizes the page.
  */
 @Composable
-fun ConnectionPanel(
-    phase: ConnectionPhase,
-    sessionStartedAt: Long,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-    onToggle: () -> Unit,
-) {
-    val statusText = when (phase) {
-        ConnectionPhase.Disconnected -> "Disconnected"
-        ConnectionPhase.Connecting -> "Connecting…"
-        ConnectionPhase.Connected -> "Connected"
-        ConnectionPhase.Disconnecting -> "Stopping…"
-        ConnectionPhase.Error -> "Connection failed"
+fun ConnectionStatus(phase: ConnectionPhase, sessionStartedAt: Long, message: String?) {
+    val connected = phase == ConnectionPhase.Connected
+    val badge = when (phase) {
+        ConnectionPhase.Connected -> Color(0xFF22DFA0)
+        ConnectionPhase.Error -> Danger
+        ConnectionPhase.Connecting, ConnectionPhase.Disconnecting -> LightBlue
+        ConnectionPhase.Disconnected -> Color(0xFFFFB547)
     }
-    val statusTargetColor = when (phase) {
-        ConnectionPhase.Connected -> HardGreen
-        ConnectionPhase.Connecting -> LightBlue
-        ConnectionPhase.Error -> Color(0xFFFF8A9B)
-        ConnectionPhase.Disconnecting,
-        ConnectionPhase.Disconnected -> Muted
-    }
-    val statusColor by animateColorAsState(
-        targetValue = statusTargetColor,
-        animationSpec = tween(220),
-        label = "statusColor",
-    )
-    val caption = when (phase) {
-        ConnectionPhase.Connected -> "Tap to disconnect"
-        ConnectionPhase.Connecting -> "Establishing the tunnel…"
-        ConnectionPhase.Disconnecting -> "Stopping the tunnel…"
-        ConnectionPhase.Error -> "Tap to try again"
-        ConnectionPhase.Disconnected -> "Tap to connect"
-    }
-
-    BoxWithConstraints(modifier = modifier) {
-        val stageSize = minOf(
-            (maxHeight - 110.dp).coerceIn(64.dp, 202.dp),
-            maxWidth,
-        )
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly,
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                SessionTimer(sessionStartedAt = sessionStartedAt, compact = compact)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(statusColor, CircleShape)
-                    )
-                    Text(
-                        text = statusText,
-                        color = statusColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Box(
+                Modifier.size(28.dp).background(badge, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                DrawIcon(
+                    icon = if (connected) AppIcon.Check else AppIcon.Power,
+                    color = Color(0xFF06281D),
+                    modifier = Modifier.size(17.dp),
+                    strokeWidth = 2.8f,
+                )
             }
-
-            PowerButton(
-                phase = phase,
-                stageSize = stageSize,
-                onClick = onToggle,
-            )
-
             Text(
-                text = caption,
-                modifier = Modifier.padding(bottom = 4.dp),
-                color = Color.White.copy(alpha = 0.92f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
+                text = connectionStatusText(phase),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = Color.White,
+                fontSize = 22.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        Box(
+            modifier = Modifier.height(with(LocalDensity.current) { DetailHeight.toDp() }),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (connected && message == null) {
+                SessionTimer(sessionStartedAt = sessionStartedAt)
+            } else {
+                Text(
+                    text = message ?: stringResource(
+                        if (phase == ConnectionPhase.Connecting || phase == ConnectionPhase.Disconnecting) {
+                            R.string.hv_hint_wait
+                        } else {
+                            R.string.hv_hint_tap
+                        }
+                    ),
+                    color = when {
+                        message == null -> Muted
+                        phase == ConnectionPhase.Error -> Danger
+                        else -> Gold
+                    },
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -151,8 +150,13 @@ fun ConnectionPanel(
  * is known; a session that predates this UI shows "--:--:--" instead of a made-up duration.
  */
 @Composable
-fun SessionTimer(sessionStartedAt: Long, compact: Boolean) {
-    var elapsedSeconds by remember(sessionStartedAt) { mutableLongStateOf(-1L) }
+fun SessionTimer(sessionStartedAt: Long) {
+    // Counted from the first frame on; the placeholder must not flash before the time.
+    var elapsedSeconds by remember(sessionStartedAt) {
+        mutableLongStateOf(
+            if (sessionStartedAt <= 0L) -1L else (System.currentTimeMillis() - sessionStartedAt).coerceAtLeast(0L) / 1000L
+        )
+    }
 
     LaunchedEffect(sessionStartedAt) {
         if (sessionStartedAt <= 0L) {
@@ -168,278 +172,163 @@ fun SessionTimer(sessionStartedAt: Long, compact: Boolean) {
     }
 
     val text = if (elapsedSeconds < 0L) "--:--:--" else formatDuration(elapsedSeconds)
-    Text(
+    val spoken = stringResource(R.string.hv_session_time, text)
+    NumberText(
         text = text,
-        color = Color.White,
-        fontSize = if (compact) 34.sp else 38.sp,
-        lineHeight = if (compact) 40.sp else 44.sp,
-        fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
-        letterSpacing = (-1.5).sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.semantics {
-            contentDescription = if (elapsedSeconds < 0L) {
-                "Session duration unavailable"
-            } else {
-                "Connected for $text"
-            }
-        },
+        color = Color(0xFFC5D2EE),
+        fontSize = 17.sp,
+        fontWeight = FontWeight.SemiBold,
+        // Its own layer, so the tick each second redraws the digits and not the page around them.
+        modifier = Modifier.graphicsLayer().semantics { contentDescription = spoken },
     )
 }
 
+/** What a tap on a connect control does in [phase]. */
 @Composable
-private fun PowerButton(
+internal fun connectActionText(phase: ConnectionPhase): String = stringResource(
+    when (phase) {
+        ConnectionPhase.Connected -> R.string.hv_action_disconnect
+        ConnectionPhase.Connecting -> R.string.hv_action_cancel_connect
+        ConnectionPhase.Disconnected, ConnectionPhase.Disconnecting, ConnectionPhase.Error ->
+            R.string.hv_action_connect
+    }
+)
+
+private val ActionShape = RoundedCornerShape(22.dp)
+private val ActionBrush = Brush.horizontalGradient(listOf(Color(0xFF0FA3FF), Color(0xFF1450FF)))
+private val ActionRim = Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x14FFFFFF)))
+
+/**
+ * The large connect button of a map page. It only mirrors [phase]: tapping while connecting
+ * cancels the real attempt. While disconnecting it already offers the next connect, which starts
+ * as soon as the old tunnel is closed, so the button is never locked.
+ */
+@Composable
+fun ConnectAction(
     phase: ConnectionPhase,
-    stageSize: Dp,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    fill: Brush = ActionBrush,
 ) {
-    val connected = phase == ConnectionPhase.Connected
-    val ringVisible = phase == ConnectionPhase.Connecting ||
-            phase == ConnectionPhase.Connected ||
-            phase == ConnectionPhase.Disconnecting
-
-    val accent by animateColorAsState(
-        targetValue = if (connected || phase == ConnectionPhase.Disconnecting) HardGreen else ElectricBlue,
-        animationSpec = tween(POWER_COLOR_MS, easing = FastOutSlowInEasing),
-        label = "powerAccent",
-    )
-    val greenAlpha = animateFloatAsState(
-        targetValue = if (connected) 1f else 0f,
-        animationSpec = tween(POWER_COLOR_MS, easing = FastOutSlowInEasing),
-        label = "powerGreenAlpha",
-    )
-    val ringRotating = phase == ConnectionPhase.Connecting
-    val ringSettled = phase == ConnectionPhase.Connected
-
+    val idle = phase != ConnectionPhase.Connected && phase != ConnectionPhase.Connecting
+    val status = connectionStatusText(phase)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
     val pressScale = animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = tween(150, easing = FastOutSlowInEasing),
-        label = "powerPressScale",
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = tween(120),
+        label = "pressScale",
     )
-
-    val buttonSize = stageSize * (154f / 202f)
-    val blueBrush = remember {
-        Brush.linearGradient(listOf(Color(0xFF348AFF), ElectricBlue, Color(0xFF0755E5)))
-    }
-    val greenBrush = remember {
-        Brush.linearGradient(listOf(Color(0xFF39E5AD), HardGreen, Color(0xFF0CA475)))
-    }
-    val haloBrush = remember(accent) {
-        Brush.radialGradient(
-            listOf(
-                accent.copy(alpha = 0.19f),
-                accent.copy(alpha = 0.055f),
-                Color.Transparent,
-            )
-        )
-    }
-
-    Box(modifier = Modifier.size(stageSize), contentAlignment = Alignment.Center) {
-        Box(modifier = Modifier.fillMaxSize().background(haloBrush, CircleShape))
-        Box(
-            modifier = Modifier
-                .size(stageSize * 0.94f)
-                .border(1.dp, accent.copy(alpha = 0.12f), CircleShape)
-        )
-        Box(
-            modifier = Modifier
-                .size(stageSize * 0.81f)
-                .border(1.dp, accent.copy(alpha = 0.08f), CircleShape)
-        )
-
-        AnimatedVisibility(
-            visible = ringVisible,
-            enter = fadeIn(tween(RING_FADE_MS)),
-            exit = fadeOut(tween(RING_FADE_MS)),
-        ) {
-            ConnectionRing(
-                green = connected || phase == ConnectionPhase.Disconnecting,
-                rotating = ringRotating,
-                settled = ringSettled,
-                modifier = Modifier.size(stageSize),
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .size(buttonSize)
-                .graphicsLayer {
-                    scaleX = pressScale.value
-                    scaleY = pressScale.value
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale.value
+                scaleY = pressScale.value
+            }
+            .clip(ActionShape)
+            .then(if (idle) Modifier.background(fill) else Modifier.background(Color(0x12FFFFFF)))
+            .then(
+                when {
+                    focused -> Modifier.border(3.dp, Color.White, ActionShape)
+                    idle -> Modifier.border(1.dp, ActionRim, ActionShape)
+                    else -> Modifier.border(1.5.dp, Color(0x38FFFFFF), ActionShape)
                 }
-                .clip(CircleShape)
-                .background(blueBrush)
-                .border(1.dp, Color.White.copy(alpha = 0.17f), CircleShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = when (phase) {
-                        ConnectionPhase.Connected -> "Disconnect"
-                        ConnectionPhase.Connecting -> "Connecting"
-                        ConnectionPhase.Disconnecting -> "Disconnecting"
-                        ConnectionPhase.Disconnected,
-                        ConnectionPhase.Error -> "Connect"
-                    },
-                    onClick = onClick,
-                )
-                .semantics {
-                    contentDescription = when (phase) {
-                        ConnectionPhase.Connected -> "Disconnect the VPN"
-                        ConnectionPhase.Connecting -> "The VPN is connecting"
-                        ConnectionPhase.Disconnecting -> "The VPN is disconnecting"
-                        ConnectionPhase.Disconnected -> "Connect the VPN"
-                        ConnectionPhase.Error -> "Connection failed. Tap to try again."
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = greenAlpha.value }
-                    .background(greenBrush)
             )
-            Canvas(modifier = Modifier.size(buttonSize * (54f / 154f))) {
-                val strokeWidth = size.minDimension * (4f / 54f)
-                drawArc(
-                    color = Color.White,
-                    startAngle = -52f,
-                    sweepAngle = 284f,
-                    useCenter = false,
-                    topLeft = Offset(size.width * 0.17f, size.height * 0.19f),
-                    size = Size(size.width * 0.66f, size.height * 0.66f),
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                )
-                drawLine(
-                    color = Color.White,
-                    start = Offset(size.width * 0.5f, size.height * 0.10f),
-                    end = Offset(size.width * 0.5f, size.height * 0.47f),
-                    strokeWidth = strokeWidth,
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ConnectionRing(
-    green: Boolean,
-    rotating: Boolean,
-    settled: Boolean,
-    modifier: Modifier = Modifier,
-    idleColor: Color = ElectricBlue,
-    idleTipColor: Color = Color(0xFFDCEEFF),
-) {
-    val rotation = remember { Animatable(0f) }
-
-    LaunchedEffect(rotating) {
-        if (rotating) {
-            while (true) {
-                rotation.animateTo(
-                    targetValue = rotation.value + 360f,
-                    animationSpec = tween(RING_ROTATION_MS, easing = LinearEasing),
-                )
-                rotation.snapTo(rotation.value % 360f)
-            }
-        }
-    }
-
-    val ringColor by animateColorAsState(
-        targetValue = if (green) HardGreen else idleColor,
-        animationSpec = tween(POWER_COLOR_MS, easing = FastOutSlowInEasing),
-        label = "ringColor",
-    )
-    val tipColor by animateColorAsState(
-        targetValue = if (green) Color(0xFFB9FFE6) else idleTipColor,
-        animationSpec = tween(POWER_COLOR_MS, easing = FastOutSlowInEasing),
-        label = "ringTipColor",
-    )
-    val settledAlpha = animateFloatAsState(
-        targetValue = if (settled) 1f else 0f,
-        animationSpec = tween(380, easing = FastOutSlowInEasing),
-        label = "ringSettled",
-    )
-    val arcBrush = remember(ringColor, tipColor) {
-        Brush.sweepGradient(
-            0f to ringColor.copy(alpha = 0.02f),
-            0.12f to ringColor.copy(alpha = 0.25f),
-            0.26f to ringColor.copy(alpha = 0.90f),
-            0.35f to tipColor,
-            0.36f to Color.Transparent,
-            1f to Color.Transparent,
-        )
-    }
-
-    Canvas(
-        modifier = modifier.graphicsLayer {
-            // Rotating the layer keeps the small ring drawing cached while it spins.
-            rotationZ = rotation.value
-        }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = Color.White),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { stateDescription = status }
+            .heightIn(min = 66.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp, Alignment.CenterHorizontally),
     ) {
-        val inset = 7.dp.toPx().coerceAtMost(size.minDimension * 0.06f)
-        val arcTopLeft = Offset(inset, inset)
-        val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-        val radius = arcSize.minDimension / 2f
-        val staticAlpha = settledAlpha.value
-        val arcAlpha = 1f - staticAlpha
-
-        drawCircle(
-            color = ringColor.copy(alpha = 0.14f),
-            radius = radius,
-            center = center,
-            style = Stroke(width = 1.5.dp.toPx()),
+        DrawIcon(
+            icon = if (phase == ConnectionPhase.Connecting) AppIcon.Close else AppIcon.Power,
+            color = Color.White,
+            modifier = Modifier.size(25.dp),
+            strokeWidth = 2.4f,
         )
-        if (arcAlpha > 0.001f) {
-            drawArc(
-                color = ringColor.copy(alpha = 0.10f * arcAlpha),
-                startAngle = 0f,
-                sweepAngle = 126f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
-            )
-            drawArc(
-                brush = arcBrush,
-                startAngle = 0f,
-                sweepAngle = 126f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                alpha = arcAlpha,
-                style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
-            )
-            val tip = Offset(
-                x = center.x - radius * 0.58778524f,
-                y = center.y + radius * 0.80901699f,
-            )
-            drawCircle(
-                color = tipColor.copy(alpha = 0.55f * arcAlpha),
-                radius = 3.3.dp.toPx(),
-                center = tip,
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.92f * arcAlpha),
-                radius = 1.4.dp.toPx(),
-                center = tip,
-            )
-        }
-        if (staticAlpha > 0.001f) {
-            drawCircle(
-                color = ringColor.copy(alpha = 0.95f * staticAlpha),
-                radius = radius,
-                center = center,
-                style = Stroke(width = 2.8.dp.toPx()),
-            )
-        }
+        Text(
+            text = connectActionText(phase),
+            color = Color.White,
+            fontSize = 20.sp,
+            lineHeight = 30.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
     }
 }
 
-/** Cheap monotonic helper for UI-only timestamps (never used for session duration). */
-fun elapsedSince(startedAtMillis: Long): Long =
-    (SystemClock.elapsedRealtime() - startedAtMillis).coerceAtLeast(0L)
+/**
+ * Rotating the layer keeps the arc's drawing cached, so a frame costs one transform. It stands
+ * still while [rotating] is off and when the user has turned system animations off.
+ */
+@Composable
+internal fun ConnectingArc(color: Color, rotating: Boolean, modifier: Modifier = Modifier) {
+    val rotation = remember { Animatable(-70f) }
+    LaunchedEffect(rotating) {
+        if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
+        while (rotating) {
+            rotation.animateTo(
+                targetValue = rotation.value + 360f,
+                animationSpec = tween(RING_ROTATION_MS, easing = LinearEasing),
+            )
+            rotation.snapTo(rotation.value % 360f)
+        }
+    }
+    Canvas(modifier = modifier.graphicsLayer { rotationZ = rotation.value }) {
+        val width = 4.dp.toPx()
+        drawArc(
+            color = color,
+            startAngle = 0f,
+            sweepAngle = CONNECTING_SWEEP,
+            useCenter = false,
+            topLeft = Offset(width / 2f, width / 2f),
+            size = Size(size.width - width, size.height - width),
+            style = Stroke(width = width, cap = StrokeCap.Round),
+        )
+    }
+}
+
+/** Connection bar pinned under the server lists, so the action stays in reach while scrolling. */
+@Composable
+fun ConnectBar(
+    serverName: String?,
+    countryCode: String?,
+    phase: ConnectionPhase,
+    isActive: Boolean,
+    onToggle: () -> Unit,
+) {
+    val status = if (isActive) phase else ConnectionPhase.Disconnected
+    ConnectBarLayout(
+        serverName = serverName,
+        countryCode = countryCode,
+        caption = if (serverName != null && status == ConnectionPhase.Disconnected) {
+            stringResource(R.string.hv_selected)
+        } else connectionStatusText(status),
+        connected = isActive && phase == ConnectionPhase.Connected,
+    ) {
+        PrimaryButton(
+            text = stringResource(
+                when {
+                    phase == ConnectionPhase.Connecting -> R.string.hv_action_cancel
+                    phase == ConnectionPhase.Connected && isActive -> R.string.hv_action_disconnect
+                    phase == ConnectionPhase.Connected -> R.string.hv_action_switch
+                    else -> R.string.hv_action_connect
+                }
+            ),
+            onClick = onToggle,
+            // One width for all its labels, so the bar keeps its shape while connecting.
+            modifier = Modifier.widthIn(min = 124.dp),
+            sidePadding = 16.dp,
+            outlined = phase == ConnectionPhase.Connecting ||
+                    (phase == ConnectionPhase.Connected && isActive),
+        )
+    }
+}

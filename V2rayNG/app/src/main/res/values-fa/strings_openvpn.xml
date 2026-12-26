@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardvpn_ovpn_notification">تونل OpenVPN فعال است</string>
+    <string name="hardvpn_ovpn_select_first">ابتدا یک سرور OpenVPN انتخاب کنید</string>
+    <string name="hardvpn_ovpn_connect_failed">این سرور OpenVPN اتصال را نپذیرفت. سرور دیگری را امتحان کنید.</string>
+    <string name="hardvpn_ovpn_stopped">تونل OpenVPN متوقف شد</string>
+    <string name="hardvpn_ovpn_reconnecting">در حال اتصال دوباره…</string>
+    <string name="hardvpn_ovpn_list_updated">فهرست سرورهای OpenVPN به‌روز شد</string>
+    <string name="hardvpn_ovpn_list_failed">به‌روزرسانی انجام نشد. سرورهای قبلی OpenVPN حفظ شدند.</string>
+    <string name="hardvpn_ovpn_no_sources">هنوز سابسکریپشن OpenVPN تنظیم نشده است</string>
+    <string name="hardvpn_ovpn_ping_disconnect_first">برای پینگ واقعی از گوشی، اول اتصال را قطع کنید</string>
+    <string name="hardvpn_ovpn_ping_no_answer">هیچ سرور OpenVPN پاسخ نداد. اینترنت گوشی را بررسی کنید.</string>
+    <string name="hardvpn_ovpn_loading_body">دریافت بار اول ممکن است تا یک دقیقه طول بکشد.</string>
+    <string name="hardvpn_ovpn_download_failed_title">فهرست سرورها دریافت نشد</string>
+    <string name="hardvpn_ovpn_download_failed_body">شاید سایت آن روی اینترنت شما بسته باشد. یک بار از خانه یا وایرگارد وصل شوید تا فهرست خودش بیاید.</string>
+    <string name="hardvpn_ovpn_retry">تلاش دوباره</string>
+    <string name="hardvpn_ovpn_recently_failed">آخرین بار وصل نشد</string>
+</resources>
