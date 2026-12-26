@@ -4,137 +4,70 @@ import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import android.os.LocaleList
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.LocaleManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.os.ConfigurationCompat
-import com.v2ray.ang.AppConfig
-import com.v2ray.ang.enums.Language
+import androidx.core.os.LocaleListCompat
 
 /**
- * Keeps the legacy in-app language preference synchronized with Android's per-app locale APIs.
+ * The app is Persian when the phone's language is Persian and English for every other phone.
+ *
+ * There is no language setting. Android alone would pick Persian for a phone set to, say,
+ * German with Persian as its second language, so other phones get an explicit English locale.
+ * That also replaces any language chosen in versions that still had a picker.
  */
 object AppLocaleManager {
 
-    /**
-     * Migrates the existing MMKV language preference and restores it before the first activity.
-     */
-    fun initialize(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Api33.prepareMigration(context)
-        } else {
-            initializeCompat(context)
-        }
-    }
+    private const val ENGLISH = "en"
+    private const val PERSIAN = "fa"
 
-    /**
-     * Completes the one-time handoff after AppCompat has attached the activity context.
-     */
-    fun onActivityCreated(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Api33.completeMigration(context)
-        } else {
-            syncLegacyPreference(AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag())
-        }
-    }
+    /** Applies the language before the first activity or service reads a resource. */
+    fun initialize(context: Context) = apply(context)
 
-    /**
-     * Applies a language selected in the app and lets AppCompat recreate the current activity.
-     */
-    fun setApplicationLanguage(languageCode: String) {
-        val language = Language.fromCode(languageCode)
-        persistLegacyPreference(language)
-        AppCompatDelegate.setApplicationLocales(language.toLocaleList())
-    }
+    /** The phone's language can change while the app stays in memory. */
+    fun onActivityStarted(context: Context) = apply(context)
 
-    /**
-     * Returns a context suitable for resource access outside AppCompatActivity.
-     */
+    /** Returns a context suitable for resource access outside AppCompatActivity. */
     fun localizedContext(context: Context): Context {
-        val localizedContext = ContextCompat.getContextForLanguage(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || localizedContext !== context) {
-            return localizedContext
-        }
-
-        // During the one-time upgrade from the old picker, AppCompat has not written its locale
-        // record yet. Use the still-current MMKV value for non-activity contexts on that launch.
-        val language = storedLanguage()
-        language.locale ?: return context
+        // From Android 13 the system applies the app's locale to every context itself.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
+        val locales = appLocales(context)
+        if (locales.isEmpty) return context
         val configuration = Configuration(context.resources.configuration)
-        ConfigurationCompat.setLocales(configuration, language.toLocaleList())
+        ConfigurationCompat.setLocales(configuration, locales)
         return context.createConfigurationContext(configuration)
     }
 
-    private fun initializeCompat(context: Context) {
-        val storedLocales = LocaleManagerCompat.getApplicationLocales(context)
-        if (storedLocales.isEmpty) {
-            val legacyLanguage = storedLanguage()
-            if (legacyLanguage != Language.AUTO) {
-                AppCompatDelegate.setApplicationLocales(legacyLanguage.toLocaleList())
-            }
-        } else {
-            syncLegacyPreference(storedLocales.get(0)?.toLanguageTag())
-        }
-    }
+    /**
+     * Language tag that overrides the phone's first language, or an empty string to follow it.
+     * Persian and English phones are followed as they are, which keeps their regional formats.
+     */
+    internal fun overrideTag(phoneLanguage: String?): String =
+        if (phoneLanguage == PERSIAN || phoneLanguage == ENGLISH) "" else ENGLISH
 
-    private fun storedLanguage(): Language = Language.fromCode(
-        MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE) ?: Language.AUTO.code
+    private fun appLocales(context: Context): LocaleListCompat = LocaleListCompat.forLanguageTags(
+        overrideTag(LocaleManagerCompat.getSystemLocales(context).get(0)?.language)
     )
 
-    private fun syncLegacyPreference(languageTag: String?) {
-        persistLegacyPreference(Language.fromLanguageTag(languageTag))
-    }
-
-    private fun persistLegacyPreference(language: Language) {
-        val current = MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE)
-        if (current != language.code) {
-            MmkvManager.encodeSettings(AppConfig.PREF_LANGUAGE, language.code)
-            SettingsChangeManager.notifySettingChanged(AppConfig.PREF_LANGUAGE)
+    private fun apply(context: Context) {
+        val locales = appLocales(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Api33.apply(context, locales.toLanguageTags())
+        } else {
+            AppCompatDelegate.setApplicationLocales(locales)
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private object Api33 {
-        fun prepareMigration(context: Context) {
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_APP_LOCALE_MIGRATED, false)) {
-                return
+        fun apply(context: Context, languageTags: String) {
+            val manager = context.getSystemService(LocaleManager::class.java)
+            // Setting the same value again would still be a call into the system server.
+            if (manager.applicationLocales.toLanguageTags() != languageTags) {
+                manager.applicationLocales = LocaleList.forLanguageTags(languageTags)
             }
-
-            val localeManager = context.getSystemService(LocaleManager::class.java)
-            val applicationLocales = localeManager.applicationLocales
-            if (!applicationLocales.isEmpty) {
-                syncLegacyPreference(applicationLocales.get(0)?.toLanguageTag())
-                return
-            }
-
-            val legacyLanguage = storedLanguage()
-            if (legacyLanguage != Language.AUTO) {
-                // Make application and service contexts correct even before the first activity.
-                localeManager.applicationLocales = android.os.LocaleList(
-                    requireNotNull(legacyLanguage.locale)
-                )
-            }
-        }
-
-        fun completeMigration(context: Context) {
-            val localeManager = context.getSystemService(LocaleManager::class.java)
-            if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_APP_LOCALE_MIGRATED, false)) {
-                val frameworkLanguage = Language.fromLanguageTag(
-                    localeManager.applicationLocales.get(0)?.toLanguageTag()
-                )
-                val language = frameworkLanguage.takeUnless { it == Language.AUTO }
-                    ?: storedLanguage()
-
-                // Android's migration guidance requires this one-time AppCompat handoff after
-                // Activity.onCreate(), including on Android 13 and newer.
-                AppCompatDelegate.setApplicationLocales(language.toLocaleList())
-                persistLegacyPreference(language)
-                MmkvManager.encodeSettings(AppConfig.PREF_APP_LOCALE_MIGRATED, true)
-                return
-            }
-
-            syncLegacyPreference(localeManager.applicationLocales.get(0)?.toLanguageTag())
         }
     }
 }

@@ -12,13 +12,17 @@ abstract class BaseComponentActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppLocaleManager.onActivityCreated(this)
         enableEdgeToEdge()
         setContent {
             AppTheme {
                 ScreenContent()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLocaleManager.onActivityStarted(this)
     }
 
     @Composable

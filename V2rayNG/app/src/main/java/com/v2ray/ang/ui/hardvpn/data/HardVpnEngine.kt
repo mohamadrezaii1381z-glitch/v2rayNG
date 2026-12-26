@@ -8,15 +8,19 @@ import androidx.core.content.ContextCompat
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
+import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.util.UUID
 
@@ -41,12 +45,13 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
         data class StartFailure(val message: String?) : EngineEvent
         data object StopSuccess : EngineEvent
         data class Traffic(val uplinkTotal: Long, val downlinkTotal: Long) : EngineEvent
-        data class PingProgress(val text: String) : EngineEvent
-        data object PingFinished : EngineEvent
-        data object PingCancelled : EngineEvent
+        /** One finished test; [delayMs] is negative when the server did not answer. */
+        data class PingResult(val requestId: String, val guid: String, val delayMs: Long) : EngineEvent
+        /** The batch is over, [completed] false when it was cancelled. */
+        data class PingEnded(val requestId: String, val completed: Boolean) : EngineEvent
     }
 
-    private val events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 32)
+    private val events = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 128)
     val engineEvents: SharedFlow<EngineEvent> = events.asSharedFlow()
 
     private var closed = false
@@ -64,17 +69,13 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
                 AppConfig.MSG_STATE_START_FAILURE -> EngineEvent.StartFailure(content)
                 AppConfig.MSG_STATE_STOP_SUCCESS -> EngineEvent.StopSuccess
                 AppConfig.MSG_TRAFFIC_RESULT -> parseTraffic(content)
-                AppConfig.MSG_MEASURE_CONFIG_NOTIFY -> EngineEvent.PingProgress(content)
-                AppConfig.MSG_MEASURE_CONFIG_FINISH -> EngineEvent.PingFinished
-                AppConfig.MSG_MEASURE_CONFIG_CANCEL -> EngineEvent.PingCancelled
+                AppConfig.MSG_MEASURE_CONFIG_SUCCESS -> safeIntent.serializable<RealPingResult>("content")
+                    ?.let { EngineEvent.PingResult(requestId, it.guid, it.delayMillis) }
+                AppConfig.MSG_MEASURE_CONFIG_FINISH -> EngineEvent.PingEnded(requestId, completed = true)
+                AppConfig.MSG_MEASURE_CONFIG_CANCEL -> EngineEvent.PingEnded(requestId, completed = false)
                 else -> null
             }
-            if (event != null) {
-                if (key == AppConfig.MSG_MEASURE_CONFIG_NOTIFY) {
-                    LogUtil.d(AppConfig.TAG, "HardVPN ping progress $requestId")
-                }
-                events.tryEmit(event)
-            }
+            if (event != null) events.tryEmit(event)
         }
     }
 
@@ -93,6 +94,8 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
     }
 
     companion object {
+        private const val DAEMON_ANSWER_TIMEOUT_MS = 1_000L
+
         /**
          * Reads the broadcast `content` extra as a String without ever
          * throwing. The same broadcast action also carries Serializable
@@ -148,13 +151,33 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
         }
     }
 
-    fun start() {
-        prepareGeoAssets()
-        LauncherManager.startService(app)
+    /**
+     * Call [prepareGeoAssets] first, off the main thread. False when Android or the server
+     * profile refused the start, so no daemon will ever report about it.
+     */
+    fun start(): Boolean = LauncherManager.startService(app)
+
+    /** Last resort for a daemon that no longer answers, see [LauncherManager.forceStopDaemon]. */
+    fun forceStop(): Boolean = LauncherManager.forceStopDaemon(app)
+
+    /**
+     * Asks the daemon to stop. True when a daemon handled the request, false when none is
+     * running, null when Android did not deliver the answer in time.
+     */
+    suspend fun stop(): Boolean? = awaitDaemonAnswer { LauncherManager.stopServiceForResult(app, it) }
+
+    /**
+     * Asks the daemon for its state; it answers with a Running or NotRunning event. The result
+     * has the same meaning as in [stop], so false proves that no core is running.
+     */
+    suspend fun queryState(): Boolean? = awaitDaemonAnswer {
+        MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_REGISTER_CLIENT, "", it)
     }
 
-    fun stop() {
-        LauncherManager.stopService(app)
+    private suspend fun awaitDaemonAnswer(send: ((Boolean) -> Unit) -> Unit): Boolean? {
+        val answer = CompletableDeferred<Boolean>()
+        send { handled -> answer.complete(handled) }
+        return withTimeoutOrNull(DAEMON_ANSWER_TIMEOUT_MS) { answer.await() }
     }
 
     /**
@@ -171,17 +194,16 @@ class HardVpnEngine(private val app: AngApplication) : Closeable {
     }
 
     /** Bounded real-ping batch through the existing test service. */
-    fun startPingBatch(sourceId: String, guids: List<String>): String? {
-        if (guids.isEmpty()) return null
-        val requestId = UUID.randomUUID().toString()
+    fun startPingBatch(guids: List<String>, requestId: String = UUID.randomUUID().toString()) {
+        if (guids.isEmpty()) return
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
-            subscriptionId = sourceId,
+            // Naming a source would let the test service sort or prune it afterwards.
+            subscriptionId = "",
             serverGuids = guids,
             onlyTcp = false,
         )
         MessageHelper.sendMsg2TestService(app, message, requestId)
-        return requestId
     }
 
     fun cancelPing() {

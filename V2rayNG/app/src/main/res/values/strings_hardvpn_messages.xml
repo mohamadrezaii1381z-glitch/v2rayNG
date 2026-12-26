@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hardvpn_msg_wg_stop_unconfirmed">The WireGuard tunnel could not be confirmed stopped. Try again.</string>
+    <string name="hardvpn_msg_wg_stopped">The WireGuard tunnel stopped</string>
+    <string name="hardvpn_msg_service_start_failed">The VPN service could not start</string>
+    <string name="hardvpn_msg_select_manual">Select a manual configuration first</string>
+    <string name="hardvpn_msg_auto_no_answer">No server answered. Check your internet and try again.</string>
+    <string name="hardvpn_msg_server_not_encrypted">This server has no encryption, so it cannot be used. Choose another one.</string>
+    <string name="hardvpn_msg_no_servers_yet">No servers yet. Check your internet and update the list.</string>
+    <string name="hardvpn_msg_previous_not_stopped">The previous connection did not stop. Try again.</string>
+    <string name="hardvpn_msg_service_no_response">No response from the VPN service. Try again.</string>
+    <string name="hardvpn_msg_refresh_failed">Refresh failed. Previously imported servers were kept.</string>
+    <string name="hardvpn_msg_label_home">Home VPN</string>
+    <string name="hardvpn_msg_label_manual">Manual import</string>
+    <string name="hardvpn_msg_selected_reconnect">Selected. Press Connect to switch to it.</string>
+    <string name="hardvpn_msg_no_explore_source">No ExploreVPN source is configured yet</string>
+    <string name="hardvpn_msg_no_home_source">No Home subscription is configured yet</string>
+    <string name="hardvpn_msg_source_empty">Source saved, but it returned no usable configuration</string>
+    <string name="hardvpn_msg_source_removed">Source removed</string>
+    <string name="hardvpn_msg_ping_nothing">Nothing to test yet</string>
+    <string name="hardvpn_msg_ping_disconnect_first">Disconnect the VPN first, then test the servers</string>
+    <string name="hardvpn_msg_ping_offline">No internet connection</string>
+    <string name="hardvpn_msg_ping_no_answer">No server answered. Check your internet and try again.</string>
+    <string name="hardvpn_msg_wg_rejected">The AmneziaWG engine rejected this configuration</string>
+    <string name="hardvpn_msg_wg_imported">WireGuard profile imported</string>
+    <string name="hardvpn_msg_wg_disconnect_first">Disconnect the active WireGuard profile first</string>
+    <string name="hardvpn_msg_wg_deleted">WireGuard profile deleted</string>
+    <string name="hardvpn_msg_wg_missing">WireGuard profile is missing. Import it again.</string>
+    <string name="hardvpn_msg_wg_start_failed">The WireGuard tunnel could not start</string>
+    <string name="hardvpn_msg_wg_no_handshake">The WireGuard server did not complete a handshake</string>
+    <string name="hardvpn_msg_unnamed_server">Unnamed server</string>
+    <string name="hardvpn_msg_url_required">Subscription URL is required</string>
+    <string name="hardvpn_msg_url_unsupported">This is not a supported subscription URL</string>
+    <string name="hardvpn_msg_source_exists">This source already exists</string>
+    <string name="hardvpn_msg_source_save_failed">Could not save the source</string>
+    <string name="hardvpn_msg_wg_storage_unavailable">Secure configuration storage is unavailable. Unlock your device and retry.</string>
+    <string name="hardvpn_msg_wg_index_failed">The profile list could not be stored. Check available device storage and retry.</string>
+    <string name="hardvpn_msg_sources_partly_updated">Sources updated: %1$d, failed: %2$d. Existing servers were kept.</string>
+    <string name="hardvpn_msg_sources_updated">Sources updated: %1$d</string>
+    <string name="hardvpn_msg_source_added">Source added. Configurations: %1$d</string>
+</resources>

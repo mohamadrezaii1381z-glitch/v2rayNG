@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hv_welcome_step">مرحلهٔ %1$d از %2$d</string>
+    <string name="hv_welcome_continue">ادامه</string>
+    <string name="hv_welcome_start">قبول و شروع</string>
+    <string name="hv_welcome_exit">خروج</string>
+    <string name="hv_terms_title">قوانین استفاده</string>
+    <string name="hv_terms_service_title">سرویس HardVPN</string>
+    <string name="hv_terms_service_body">این سرویس را KAZEMIOM ENTERPRISES INC.\u200E ارائه می‌کند. HardVPN گوشی شما را به سرور VPN‌ی که انتخاب می‌کنید وصل می‌کند. سرورهای رایگان ممکن است کند شوند، قطع شوند یا هر زمان حذف شوند و هیچ سرعت یا دسترسی دائمی تضمین نمی‌شود. برنامه برای آزمایش اتصال و به‌روز کردن فهرست سرورها به گوگل، منبع هر فهرست و سرویس‌های مشابه وصل می‌شود و آن‌ها یک آی‌پی می‌بینند.</string>
+    <string name="hv_terms_use_title">استفادهٔ مجاز</string>
+    <string name="hv_terms_use_body">از سرورها برای حمله، اسپم، بدافزار، کلاهبرداری، محتوای کودک‌آزاری یا نقض حقوق دیگران استفاده نکنید. مسئولیت کارهایی که با این اتصال انجام می‌دهید و رعایت قوانینی که شامل شما می‌شود با خودتان است.</string>
+    <string name="hv_terms_liability_title">نبود ضمانت</string>
+    <string name="hv_terms_liability_body">هیچ VPN‌ی شما را کاملاً ناشناس یا امن نمی‌کند. تا جایی که قانون اجازه می‌دهد، سرویس همان‌طور که هست و بدون ضمانت ارائه می‌شود و KAZEMIOM ENTERPRISES INC.\u200E مسئول خسارت ناشی از استفاده از آن یا از سرورهای دیگران نیست. این قوانین حقی را که قانون کشورتان به شما می‌دهد از بین نمی‌برد.</string>
+    <string name="hv_terms_license_title">متن‌باز</string>
+    <string name="hv_terms_license_body">HardVPN متن‌باز است و مجوز GPLv3 دارد. نام پروژه‌هایی که برنامه بر پایهٔ آن‌ها ساخته شده در صفحهٔ «درباره» آمده است. این قوانین دربارهٔ سرویس و سرورهای آن است و حقوق شما در آن مجوز را محدود نمی‌کند. برای استفاده از کد برنامه یا نسخه‌ای که خودتان می‌سازید، پذیرش این قوانین لازم نیست.</string>
+    <string name="hv_terms_changes_title">تغییر قوانین</string>
+    <string name="hv_terms_changes_body">اگر این قوانین تغییر مهمی کند، برنامه دوباره آن‌ها را نشان می‌دهد و رضایت شما را می‌پرسد.</string>
+    <string name="hv_terms_accept">قوانین استفاده را قبول دارم.</string>
+    <string name="hv_vpn_data_title">VPN و اطلاعات شما</string>
+    <string name="hv_vpn_data_use_title">اجازهٔ VPN برای چیست؟</string>
+    <string name="hv_vpn_data_use_body">HardVPN با سرویس VPN اندروید، ترافیک اینترنت گوشی را، جز سایت‌های زیر، به سروری که انتخاب می‌کنید می‌فرستد. برنامه از این ترافیک فقط برای برقراری اتصال استفاده می‌کند، نه برای تبلیغات.</string>
+    <string name="hv_vpn_data_direct_title">سایت‌هایی که از VPN عبور نمی‌کنند</string>
+    <string name="hv_vpn_data_direct_body">در خانه و اکسپلور، سایت‌هایی که ایرانی، چینی یا روسی تشخیص داده شوند و شبکهٔ محلی شما مستقیم باز می‌شوند. این سایت‌ها آی‌پی واقعی شما را می‌بینند و شرکت اینترنت شما هم می‌بیند که بازشان می‌کنید. در WireGuard و OpenVPN این سایت‌ها هم از سرور عبور می‌کنند.</string>
+    <string name="hv_vpn_data_seen_title">صاحب سرور چه می‌بیند؟</string>
+    <string name="hv_vpn_data_seen_body">آی‌پی شما، نام سایت‌ها و سرویس‌هایی که باز می‌کنید، زمان و حجم مصرف، و هر چیزی که رمزنگاری نشده باشد.</string>
+    <string name="hv_vpn_data_public_title">هشدار: سرورهای دیگران</string>
+    <string name="hv_vpn_data_public_body">سرورهای بخش اکسپلور و OpenVPN مال داوطلبان و منابع عمومی است، نه HardVPN. ما کنترلی نداریم که صاحبانشان چه چیزی را ثبت می‌کنند یا به چه کسی می‌دهند. اگر این موضوع برایتان خطر دارد، به آن‌ها وصل نشوید. سرورهای WireGuard و WARP را Cloudflare یا کسی که کانفیگ را به شما داده اداره می‌کند.</string>
+    <string name="hv_vpn_data_accept">موافقم که اینترنتم، جز سایت‌های بالا، از سروری که انتخاب می‌کنم عبور کند.</string>
+</resources>

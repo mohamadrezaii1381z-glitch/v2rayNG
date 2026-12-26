@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Legal notices of the About page. The GPL requires the copyright, licence, no-warranty and
+         "modified version" statements, so change them only together with docs/LICENSES.md. -->
+    <string name="hv_about_copyright" translatable="false">Copyright © 2dust and the v2rayNG contributors\nChanges copyright © 2026 KAZEMIOM ENTERPRISES INC. and the HardVPN contributors\n\nWireGuard is a registered trademark of Jason A. Donenfeld. OpenVPN is a registered trademark of OpenVPN Inc.</string>
+    <string name="hv_about_publisher">Published by KAZEMIOM ENTERPRISES INC.</string>
+    <string name="hv_about_website">Website</string>
+    <string name="hv_about_modified">HardVPN is a modified version of v2rayNG, changed since November 2026.</string>
+    <string name="hv_about_gpl">This app is free software under the GNU General Public License, version 3. You may use, study, share and change it under that license. It comes with no warranty.</string>
+    <string name="hv_about_independent">HardVPN is an independent project. The projects listed under the licenses did not make it and do not endorse it.</string>
+    <string name="hv_about_upstream">Original project: v2rayNG</string>
+    <string name="hv_licenses_base">Based on</string>
+    <string name="hv_licenses_engines">VPN engines</string>
+    <string name="hv_licenses_data">Data, fonts and images</string>
+    <string name="hv_licenses_libraries">Libraries</string>
+</resources>

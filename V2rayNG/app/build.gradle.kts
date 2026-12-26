@@ -13,16 +13,56 @@ plugins {
     id("com.jaredsburrows.license")
 }
 
+// The publisher's own server lists. The file is optional and ignored by Git, because the
+// repository is public. The addresses still end up inside the APK, where anyone can read them.
+val serverSlots = Regex("(home|explore|openvpn)\\.\\d+")
+val builtInSources: String = run {
+    val text = providers.fileContents(rootProject.layout.projectDirectory.file("hardvpn-servers.properties"))
+        .asText.orNull ?: return@run ""
+    val entries = Properties().apply { load(text.reader()) }
+    val slots = entries.stringPropertyNames().map { it.substringBeforeLast('.') }.distinct().sorted()
+    slots.joinToString("\n") { slot ->
+        require(slot.matches(serverSlots)) { "hardvpn-servers.properties: unknown entry $slot" }
+        val name = entries.getProperty("$slot.name")?.trim().orEmpty()
+        val urls = entries.getProperty("$slot.url")?.trim().orEmpty().split(Regex("\\s+"))
+        require(name.isNotEmpty() && '\t' !in name) { "hardvpn-servers.properties: $slot.name is missing" }
+        require(urls.all { it.startsWith("https://") }) { "hardvpn-servers.properties: $slot.url must use https://" }
+        "$slot\t$name\t${urls.joinToString(" ")}"
+    }
+}
+
+fun javaString(value: String): String = value.toCharArray().joinToString("", "\"", "\"") { c ->
+    when (c) {
+        '"' -> "\\\""
+        '\\' -> "\\\\"
+        '\n' -> "\\n"
+        in ' '..'~' -> c.toString()
+        else -> "\\u%04x".format(c.code)
+    }
+}
+
+// The report lists the Android libraries of a build; the notices the app shows are in
+// src/main/assets/licenses and are updated from it by hand, see docs/LICENSES.md.
+licenseReport {
+    copyHtmlReportToAssets = false
+}
+
 android {
+    // Code package only, never shown to users. The native libraries bind to its class names.
     namespace = "com.v2ray.ang"
     compileSdk = 37
+    // Packaging strips the native libraries with this NDK. Without a match it silently ships
+    // them with debug data, which holds the paths of the computer that built them.
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
-        applicationId = "com.v2ray.ang"
+        // Permanent after the first Play upload. The shortcuts.xml files repeat it.
+        applicationId = "net.hardvpn.app"
         minSdk = 24
         targetSdk = 37
         versionCode = 760
         versionName = "2.4.0"
+        buildConfigField("String", "BUILT_IN_SOURCES", javaString(builtInSources))
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {
@@ -58,20 +98,30 @@ android {
 
     flavorDimensions.add("distribution")
     productFlavors {
-        create("fdroid") {
+        // Installed from an APK file instead of the store.
+        create("direct") {
             dimension = "distribution"
-            applicationIdSuffix = ".fdroid"
-            buildConfigField("String", "DISTRIBUTION", "\"F-Droid\"")
+            applicationIdSuffix = ".direct"
+            buildConfigField("String", "DISTRIBUTION", "\"Direct\"")
+            buildConfigField("boolean", "TEST_SERVERS", project.hasProperty("testServers").toString())
         }
         create("playstore") {
             dimension = "distribution"
             buildConfigField("String", "DISTRIBUTION", "\"Play Store\"")
+            // Never configurable here: this flavor is the one that is published.
+            buildConfigField("boolean", "TEST_SERVERS", "false")
         }
     }
 
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs("libs")
+        }
+        // A copy of the public test list, for networks that block its site. Like TEST_SERVERS, it
+        // never reaches a Play Store release.
+        getByName("debug") { assets.srcDir("src/testServers/assets") }
+        if (project.hasProperty("testServers")) {
+            getByName("direct") { assets.srcDir("src/testServers/assets") }
         }
     }
 
@@ -89,8 +139,8 @@ android {
 
     applicationVariants.all {
         val variant = this
-        val isFdroid = variant.productFlavors.any { it.name == "fdroid" }
-        if (isFdroid) {
+        val isDirect = variant.productFlavors.any { it.name == "direct" }
+        if (isDirect) {
             val versionCodes =
                 mapOf(
                     "armeabi-v7a" to 2, "arm64-v8a" to 1, "x86" to 4, "x86_64" to 3, "universal" to 0
@@ -100,7 +150,7 @@ android {
                 .map { it as com.android.build.gradle.internal.api.ApkVariantOutputImpl }
                 .forEach { output ->
                     val abi = output.getFilter("ABI") ?: "universal"
-                    output.outputFileName = "v2rayNG_${variant.versionName}-fdroid_${abi}.apk"
+                    output.outputFileName = "HardVPN_${variant.versionName}-direct_${abi}.apk"
                     if (versionCodes.containsKey(abi)) {
                         output.versionCodeOverride =
                             (100 * variant.versionCode + versionCodes[abi]!!).plus(5000000)
@@ -120,7 +170,7 @@ android {
                     else
                         "universal"
 
-                    output.outputFileName = "v2rayNG_${variant.versionName}_${abi}.apk"
+                    output.outputFileName = "HardVPN_${variant.versionName}_${abi}.apk"
                     if (versionCodes.containsKey(abi)) {
                         output.versionCodeOverride =
                             (1000000 * versionCodes[abi]!!).plus(variant.versionCode)
@@ -137,19 +187,8 @@ android {
     }
 
     androidResources {
-        generateLocaleConfig = true
-        localeFilters += listOf(
-            "en",
-            "zh-rCN",
-            "zh-rTW",
-            "vi",
-            "ru",
-            "fa",
-            "ar",
-            "az",
-            "bn",
-            "bqi-rIR"
-        )
+        // Persian phones get Persian, all others English. See AppLocaleManager.
+        localeFilters += listOf("en", "fa")
     }
 
     packaging {
@@ -403,7 +442,7 @@ fun ensureSdkManager(sdk: File): File? {
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 30_000
         connection.readTimeout = 120_000
-        connection.setRequestProperty("User-Agent", "v2rayNG-Gradle")
+        connection.setRequestProperty("User-Agent", "HardVPN-Gradle")
         connection.inputStream.use { input ->
             zip.outputStream().use { output -> input.copyTo(output) }
         }
@@ -789,7 +828,7 @@ fun provisionTemurin21Jdk(): File? {
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 30_000
         connection.readTimeout = 120_000
-        connection.setRequestProperty("User-Agent", "v2rayNG-Gradle")
+        connection.setRequestProperty("User-Agent", "HardVPN-Gradle")
         connection.inputStream.use { input ->
             zip.outputStream().use { output ->
                 val buffer = ByteArray(1 shl 16)
@@ -986,7 +1025,7 @@ val downloadLibv2ray by tasks.registering {
             connection.instanceFollowRedirects = true
             connection.connectTimeout = 30_000
             connection.readTimeout = 120_000
-            connection.setRequestProperty("User-Agent", "v2rayNG-Gradle")
+            connection.setRequestProperty("User-Agent", "HardVPN-Gradle")
             connection.inputStream.use { input ->
                 temp.outputStream().use { output -> input.copyTo(output) }
             }
@@ -1325,6 +1364,9 @@ dependencies {
     implementation("androidx.annotation:annotation:1.7.1")
     implementation("androidx.collection:collection:1.4.0")
 
+    // OpenVPN 3 core with its JNI layer, built from the pinned submodules by CMake.
+    implementation(project(":openvpn"))
+
     // AndroidX Core Libraries
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -1352,11 +1394,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
 
-    // QR Code: CameraX + ZXing
-    implementation(libs.camerax.core)
-    implementation(libs.camerax.camera2)
-    implementation(libs.camerax.lifecycle)
-    implementation(libs.camerax.compose)
+    // QR Code: ZXing
     implementation(libs.core) // zxing core
 
     // AndroidX Lifecycle and Architecture Components

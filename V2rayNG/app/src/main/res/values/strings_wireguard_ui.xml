@@ -3,9 +3,8 @@
     <string name="wg_ui_add">Import configuration from clipboard</string>
     <string name="wg_ui_dedicated">Create a dedicated server</string>
     <string name="wg_ui_coming_soon">Dedicated servers are not available yet</string>
-    <string name="wg_ui_servers">Server list</string>
     <string name="wg_ui_sort">Toggle alphabetical sorting</string>
-    <string name="wg_ui_profile_name">AmneziaWG profile</string>
+    <string name="wg_ui_profile_name" translatable="false">WireGuard Server</string>
     <string name="wg_ui_clipboard_empty">Copy a WireGuard or AmneziaWG configuration first</string>
     <string name="wg_ui_clipboard_unavailable">Clipboard could not be read</string>
     <string name="wg_ui_import_success">Profile imported securely</string>
@@ -17,9 +16,4 @@
     <string name="wg_ui_delete">Delete profile</string>
     <string name="wg_ui_delete_message">Remove “%1$s” and its stored configuration from this device?</string>
     <string name="wg_ui_empty">No profiles yet. Use + to import a copied configuration.</string>
-    <string name="wg_ui_disconnected">Disconnected</string>
-    <string name="wg_ui_connecting">Connecting…</string>
-    <string name="wg_ui_connected">Connected</string>
-    <string name="wg_ui_disconnecting">Disconnecting…</string>
-    <string name="wg_ui_error">Connection failed</string>
 </resources>

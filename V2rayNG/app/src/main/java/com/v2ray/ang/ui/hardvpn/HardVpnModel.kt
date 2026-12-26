@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.hardvpn
 
+import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnServerUi
 import java.util.Locale
 
 /**
@@ -10,7 +11,7 @@ enum class HardVpnDestination(val title: String) {
     Home("Home"),
     ExploreVpn("ExploreVPN"),
     WireGuard("WireGuard"),
-    ImportConfig("Import Config"),
+    OpenVpn("OpenVPN"),
 }
 
 /**
@@ -49,6 +50,8 @@ data class SafeServer(
     val domain: ConfigDomain,
     val sourceId: String,
     val sourceName: String,
+    /** From a Home list of the publisher; a list the user added is not HardVPN's own. */
+    val official: Boolean = false,
 ) {
     val searchIndex: String = searchKey(
         "$displayName $location ${countryCode.orEmpty()} $sourceName"
@@ -64,6 +67,8 @@ data class SourceUi(
     val serverCount: Int,
     val lastUpdatedAt: Long,
     val failedLastRefresh: Boolean,
+    /** Shipped with the app: it can be refreshed but not removed. */
+    val builtIn: Boolean = false,
 )
 
 data class DomainSnapshot(
@@ -71,6 +76,23 @@ data class DomainSnapshot(
     val servers: List<SafeServer> = emptyList(),
 ) {
     val isEmpty: Boolean get() = servers.isEmpty()
+}
+
+/**
+ * Latency run of the server lists. [live] holds the results of the newest run, negative for no
+ * answer; rows show them at once while the order of a list only changes after the run.
+ */
+data class PingUiState(
+    val domain: ConfigDomain? = null,
+    val progress: Float = 0f,
+    val live: Map<String, Long> = emptyMap(),
+    /** Finished runs per list that the user asked for. */
+    val userRuns: Map<ConfigDomain, Int> = emptyMap(),
+) {
+    /** Share of tested servers while [list] is measured, null otherwise. */
+    fun progressOf(list: ConfigDomain): Float? = progress.takeIf { domain == list }
+
+    fun of(server: SafeServer): Long? = live[server.guid] ?: server.pingMs
 }
 
 /**
@@ -86,14 +108,6 @@ data class RefreshReport(
     val nothingConfigured: Boolean get() = requestedSources == 0
 }
 
-/** Outcome of a clipboard/file/paste import into the manual domain. */
-data class ManualImportResult(
-    val importedConfigs: Int,
-    val importedSubscriptions: Int,
-    val message: String,
-    val success: Boolean,
-)
-
 /**
  * WireGuard section state. Profiles are user-imported AmneziaWG/WireGuard
  * configurations; the raw configuration text never reaches this UI state —
@@ -108,6 +122,30 @@ data class WireGuardUiState(
     val importing: Boolean = false,
 )
 
+/**
+ * OpenVPN section state. Servers come from the built-in subscriptions; the profile text and the
+ * server address never reach it. [activeServerId] names the server the running or connecting
+ * tunnel belongs to; its status is the shared [ConnectionPhase].
+ */
+data class OpenVpnUiState(
+    val servers: List<OpenVpnServerUi> = emptyList(),
+    val selectedServerId: String? = null,
+    val activeServerId: String? = null,
+    val lastUpdatedAt: Long = 0L,
+    /** Last update of the list that waits longest. */
+    val oldestUpdateAt: Long = 0L,
+    val loading: Boolean = true,
+    val refreshing: Boolean = false,
+    val refreshFailed: Boolean = false,
+    /** Milliseconds by server id, measured by this device; the last result stays until the next test. */
+    val pings: Map<String, Long> = emptyMap(),
+    /** Servers whose last connection attempt failed within the last hours. */
+    val failedIds: Set<String> = emptySet(),
+    val pingRunning: Boolean = false,
+    /** Share of the servers that answered the running test. */
+    val pingProgress: Float = 0f,
+)
+
 /** Safe WireGuard profile projection: a name and metadata, never keys, endpoints or config text. */
 data class WgProfileUi(
     val id: String,
@@ -115,6 +153,17 @@ data class WgProfileUi(
     val peerCount: Int,
     val isAmnezia: Boolean,
 )
+
+/**
+ * Profiles, newest first, under the one name the app shows for them. Stored names stay as they
+ * are; they can carry the brand of another service. The oldest profile keeps the plain name, so
+ * an import never renames an existing one.
+ */
+fun withWireGuardNames(profiles: List<WgProfileUi>, name: String): List<WgProfileUi> =
+    profiles.mapIndexed { index, profile ->
+        val number = profiles.size - index
+        profile.copy(name = if (number == 1) name else "$name $number")
+    }
 
 /** ISO-3166-1 alpha-2 codes we can safely recognise inside a server remark. */
 private val KNOWN_COUNTRY_CODES: Set<String> = setOf(
@@ -167,6 +216,16 @@ private val COUNTRY_PREFIX_ALIASES: Map<String, String> = mapOf(
     "slovakia" to "SK", "serbia" to "RS", "moldova" to "MD", "iran" to "IR",
 )
 
+// Sorted once: detection runs for every server each time a list is loaded.
+private val COUNTRY_PREFIX_ALIASES_LONGEST_FIRST =
+    COUNTRY_PREFIX_ALIASES.entries.sortedByDescending { it.key.length }
+private val KNOWN_COUNTRY_NAMES_LONGEST_FIRST =
+    KNOWN_COUNTRY_NAMES.entries.sortedByDescending { it.value.length }
+
+// Two-letter codes that are also everyday English words ("My US Proxy", "In use").
+private val COUNTRY_CODES_READ_AS_WORDS =
+    setOf("AM", "AS", "AT", "BE", "DO", "IN", "IS", "IT", "ME", "MY", "NO", "SO", "TO")
+
 /**
  * Best-effort, privacy-safe location label derived from a friendly remark.
  *
@@ -196,9 +255,7 @@ fun detectCountryCode(remarks: String): String? {
     val lowerHead = head.lowercase(Locale.ROOT)
 
     // Country name / alias at the beginning, longest first ("united kingdom" beats "uk").
-    COUNTRY_PREFIX_ALIASES.entries
-        .sortedByDescending { it.key.length }
-        .forEach { (alias, code) ->
+    COUNTRY_PREFIX_ALIASES_LONGEST_FIRST.forEach { (alias, code) ->
             if (lowerHead == alias ||
                 lowerHead.startsWith("${alias} ") ||
                 lowerHead.startsWith("${alias}-") ||
@@ -211,9 +268,7 @@ fun detectCountryCode(remarks: String): String? {
         }
 
     // Official display names at the beginning (e.g. "Türkiye 01").
-    KNOWN_COUNTRY_NAMES.entries
-        .sortedByDescending { it.value.length }
-        .forEach { (code, name) ->
+    KNOWN_COUNTRY_NAMES_LONGEST_FIRST.forEach { (code, name) ->
             val lowerName = name.lowercase(Locale.ROOT)
             if (lowerHead == lowerName || lowerHead.startsWith("${lowerName} ") ||
                 lowerHead.startsWith("${lowerName}-") || lowerHead.startsWith("${lowerName}_")
@@ -224,6 +279,9 @@ fun detectCountryCode(remarks: String): String? {
     val firstToken = head.takeWhile { it.isLetter() }
     if (firstToken.length == 2) {
         val candidate = firstToken.uppercase(Locale.ROOT)
+        // "MY 01", "my-01" and "MY Fast" are codes; "My fast server" starts with a word.
+        val followedByWord = head.drop(2).let { it.trimStart() != it && it.trimStart().firstOrNull()?.isLetter() == true }
+        if (firstToken != candidate && followedByWord && candidate in COUNTRY_CODES_READ_AS_WORDS) return null
         if (KNOWN_COUNTRY_CODES.contains(candidate)) return normalizeCountryCode(candidate)
     }
     return null

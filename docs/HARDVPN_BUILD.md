@@ -1,26 +1,8 @@
-# HardVPN — Build & Upstream Alignment Notes
+# HardVPN — Build Notes
 
 HardVPN is a UI/product layer on top of the official 2dust/v2rayNG engine.
 The VPN engine, Android VpnService, TUN handling, packet forwarding, DNS and
 traffic statistics are **not** reimplemented; they are the upstream code.
-
-## Upstream alignment audit (2026-11)
-
-Compared against upstream `2dust/v2rayNG` master:
-
-| Area | Result |
-|---|---|
-| `service/CoreVpnService.kt` | Identical to upstream — TUN creation, HEV tun2socks, lifecycle unchanged |
-| `service/TProxyService.kt` | Identical to upstream — JNI `System.loadLibrary("hev-socks5-tunnel")`, `-DPKGNAME=com/v2ray/ang/service` |
-| `core/LauncherManager.kt` | Identical to upstream |
-| `core/CoreServiceManager.kt` | Upstream code + one additive HardVPN block: monotonic session traffic totals, `MSG_QUERY_TRAFFIC`/`MSG_TRAFFIC_RESULT`, session-start timestamp. No lifecycle or routing behavior changed |
-| `AppConfig.kt` | Upstream constants + HardVPN message/cache constants only |
-| HardVPN additions | `ui/hardvpn/**` (UI + thin coordinator), launcher activity, app name, native packaging guard |
-
-The HardVPN connection coordinator is only an orchestration layer: it
-serializes connect/disconnect requests from Home / ExploreVPN / Manual Import
-and then calls the official `LauncherManager`/`CoreVpnService`. There is one
-Android VPN connection at a time, owned by the official service.
 
 ## Native libraries
 
@@ -38,7 +20,7 @@ disable it; a missing library crashes Connect at runtime with
 `UnsatisfiedLinkError`.
 
 Supported ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`.
-Redmi Note 12 (Snapdragon 685 / Dimensity 1080 variants) is **arm64-v8a**.
+Most current phones are **arm64-v8a**.
 
 ## Windows (Git Bash / MSYS2 UCRT64) build prerequisites
 
@@ -65,7 +47,7 @@ Redmi Note 12 (Snapdragon 685 / Dimensity 1080 variants) is **arm64-v8a**.
    `../src/lib/object/hev-object-atomic.h`) are replaced with the real
    target file contents taken from the Git index (mode `120000`). The
    upstream checkout is never modified.
-6. Build the app from `V2rayNG/` (e.g. `./gradlew assembleFdroidDebug`).
+6. Build the app from `V2rayNG/` (e.g. `./gradlew assembleDirectDebug`).
 
 Linux/macOS: same steps; `ndk-build` is detected in `build/` as before and
 CI (`.github/workflows/build.yml`, ubuntu + NDK 30) is unchanged.
@@ -110,15 +92,14 @@ No manual native-library copying is needed:
   on the generation task, so verification never runs before generation.
   Building manually as described below is still possible but not required.
 
+- OpenVPN engine: the `:openvpn` module (`V2rayNG/openvpn`) compiles the OpenVPN 3
+  core from the pinned submodules under `V2rayNG/openvpn/third_party` with CMake as
+  part of the normal build. Prerequisites: those submodules
+  (`git submodule update --init --recursive`), CMake 3.22.1 and NDK 26.1.10909125,
+  which AGP downloads when the SDK licenses are accepted. The result is
+  `lib/<abi>/libhardvpn_openvpn.so`. Licenses: `docs/OPENVPN_LICENSES.md`.
+
 So: clone (with submodules), open `V2rayNG/` in Android Studio, sync, build.
-
-## Verification status
-
-Native and APK builds require a machine with JDK/Android SDK/NDK. Until a
-build has actually run and the APK inspected for
-`lib/arm64-v8a/libhev-socks5-tunnel.so`, treat connectivity as **not
-device-verified**; final confirmation is a real connection on the Redmi
-Note 12.
 
 ## AmneziaWG (WireGuard section) engine
 
