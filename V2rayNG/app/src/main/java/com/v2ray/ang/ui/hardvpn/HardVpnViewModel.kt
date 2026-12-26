@@ -30,6 +30,7 @@ import com.v2ray.ang.ui.hardvpn.data.SwitchPolicy
 import com.v2ray.ang.ui.hardvpn.data.TunnelResponseMonitor
 import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigSupport
 import com.v2ray.ang.ui.hardvpn.data.WireGuardEngine
+import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnConfig
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnEngine
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
@@ -163,7 +164,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private var appOpenedAt = 0L
 
     /** Server chosen by [prepareOpenVpnConnection], consumed by [startOpenVpn]. */
-    private var pendingOpenVpnServerId: String? = null
+    private var pendingOpenVpnServer: Pair<String, OpenVpnConfig>? = null
 
     /** Profile chosen by [prepareWireGuardConnection], consumed by [startWireGuard]. */
     @Volatile
@@ -657,7 +658,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
 
         val selected = if (repository.isAutoSelect(domain)) null else withContext(Dispatchers.IO) {
-            // Loading first moves a selection whose id changed with the last list update.
+            repository.selectedServer(domain)?.let { return@withContext it }
+            // Loading moves a selection whose id changed with the last list update.
             val servers = if (domain == ConfigDomain.Manual) repository.loadManual() else repository.load(domain).servers
             val guid = repository.selectedGuid(domain)
             servers.firstOrNull { it.guid == guid }
@@ -1030,6 +1032,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             delay(FIRST_LIST_POLL_MS)
             listWait += FIRST_LIST_POLL_MS
         }
+        if (!HardVpnConnectionCoordinator.isCurrent(operation)) return null
         val measuredAt = if (domain == ConfigDomain.Home) repository.autoPingMeasuredAt() else repository.listMeasuredAt(domain)
         if (AutoSelectPolicy.isFresh(measuredAt, System.currentTimeMillis())) {
             repository.fastestMeasured(domain)?.let { return it }
@@ -1595,14 +1598,17 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         if (connectGuard.get() || _uiState.value.isBusy) return false
         if (_uiState.value.isConnected && _uiState.value.wireGuard.activeProfileId == profileId) return false
         connectGuard.set(true)
+        // Taken before the first wait: a cancel or a newer tap during it must end this request.
+        val operation = HardVpnConnectionCoordinator.nextOperation()
+        connectionOperation = operation
         // Checked before anything is stopped, so a missing profile never costs a connection.
-        if (withContext(Dispatchers.IO) { repository.wireGuardConfigText(profileId) } == null) {
+        val exists = withContext(Dispatchers.IO) { repository.wireGuardConfigText(profileId) } != null
+        if (!isStillWanted(operation)) return false
+        if (!exists) {
             connectGuard.set(false)
             showBanner(localized(R.string.hardvpn_msg_wg_missing), isError = true)
             return false
         }
-        connectionOperation = HardVpnConnectionCoordinator.nextOperation()
-        val operation = connectionOperation
         HardVpnConnectionCoordinator.markPending(ConnectionOwner.WireGuard)
 
         // Another WireGuard profile must be confirmed stopped first. Left to the backend, the
@@ -2041,25 +2047,28 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     /** Pre-connect gate for OpenVPN with the same rules as [prepareWireGuardConnection]. */
     private suspend fun prepareOpenVpnConnection(): Boolean {
-        // A daily list can lose the selected server; the best one left takes its place.
-        val serverId = _uiState.value.openVpn.selectedServerId
-            ?.takeIf { openVpnRepository.config(it) != null }
-            ?: bestOpenVpnServer(_uiState.value.openVpn)?.id
-        if (serverId == null) {
-            showBanner(localized(R.string.hardvpn_ovpn_select_first), isError = true)
-            return false
-        }
         if (connectGuard.get() || _uiState.value.isBusy) return false
-        if (_uiState.value.isConnected && _uiState.value.openVpn.activeServerId == serverId) return false
         connectGuard.set(true)
-        // Checked before anything is stopped, so a missing server never costs a connection.
-        if (openVpnRepository.config(serverId) == null) {
+        // Taken before the first wait: a cancel or a newer tap during it must end this request.
+        val operation = HardVpnConnectionCoordinator.nextOperation()
+        connectionOperation = operation
+        // Checked before anything is stopped, so a missing server never costs a connection. A daily
+        // list can lose the selected server; the best one left takes its place.
+        val candidates = listOf(_uiState.value.openVpn.selectedServerId, bestOpenVpnServer(_uiState.value.openVpn)?.id)
+        val found = candidates.filterNotNull().distinct().firstNotNullOfOrNull { id ->
+            openVpnRepository.config(id)?.let { id to it }
+        }
+        if (!isStillWanted(operation)) return false
+        if (found == null) {
             connectGuard.set(false)
             showBanner(localized(R.string.hardvpn_ovpn_select_first), isError = true)
             return false
         }
-        connectionOperation = HardVpnConnectionCoordinator.nextOperation()
-        val operation = connectionOperation
+        val (serverId, config) = found
+        if (_uiState.value.isConnected && _uiState.value.openVpn.activeServerId == serverId) {
+            connectGuard.set(false)
+            return false
+        }
         HardVpnConnectionCoordinator.markPending(ConnectionOwner.OpenVpn)
 
         if (wireGuardEngine.state() != WireGuardEngine.TunnelState.DOWN ||
@@ -2083,8 +2092,15 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         HardVpnConnectionCoordinator.markPending(ConnectionOwner.OpenVpn)
         openVpnRepository.selectServer(serverId)
         updateOpenVpn { it.copy(selectedServerId = serverId) }
-        pendingOpenVpnServerId = serverId
+        pendingOpenVpnServer = serverId to config
         return true
+    }
+
+    /** False after a cancel or a newer request, which then finds the guard released. */
+    private fun isStillWanted(operation: Long): Boolean {
+        if (HardVpnConnectionCoordinator.isCurrent(operation)) return true
+        connectGuard.set(false)
+        return false
     }
 
     private fun mayContinue(operation: Long): Boolean {
@@ -2097,11 +2113,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     /** Called after VpnService permission was granted (or when none was needed). */
     private fun startOpenVpn() {
-        val serverId = pendingOpenVpnServerId
-        if (serverId == null) {
+        val (serverId, config) = pendingOpenVpnServer ?: run {
             connectGuard.set(false)
             return
         }
+        pendingOpenVpnServer = null
         val operation = connectionOperation
         _uiState.value = _uiState.value.copy(
             phase = ConnectionPhase.Connecting,
@@ -2114,7 +2130,6 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             val startedAt = SystemClock.elapsedRealtime()
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val config = checkNotNull(openVpnRepository.config(serverId)) { "server missing" }
                     openVpnEngine.connect(config) { HardVpnConnectionCoordinator.isCurrent(operation) }
                 }
             }

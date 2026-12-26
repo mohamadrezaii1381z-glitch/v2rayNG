@@ -235,6 +235,14 @@ class HardVpnRepository(private val app: AngApplication) {
     fun selectedGuid(domain: ConfigDomain): String? =
         MmkvManager.decodeSettingsString(selectedKey(domain))?.takeIf { it.isNotBlank() }
 
+    /** The selected server alone; long lists take noticeable time to load as a whole. */
+    fun selectedServer(domain: ConfigDomain): SafeServer? {
+        val guid = selectedGuid(domain) ?: return null
+        val sourceId = MmkvManager.decodeServerConfig(guid)?.subscriptionId ?: return null
+        if (sourceId !in sourceIds(domain) || guid !in MmkvManager.decodeServerList(sourceId)) return null
+        return toSafeServer(guid, domain, sourceId, sourceName = "")
+    }
+
     /** Selects a profile for [domain] and mirrors it into the engine's selected server. */
     fun selectServer(guid: String, domain: ConfigDomain) {
         MmkvManager.encodeSettings(selectedKey(domain), guid)
