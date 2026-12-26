@@ -292,7 +292,6 @@
     <string name="summary_pref_group_all_display">Combine profiles from every subscription group in one tab.</string>
 
     <!-- AboutActivity -->
-    <string name="title_pref_feedback">Feedback</string>
     <string name="summary_pref_feedback">Suggest improvements or report bugs on GitHub</string>
     <string name="summary_pref_tg_group">Join the Telegram group</string>
     <string name="toast_tg_app_not_found">Telegram app not found</string>
