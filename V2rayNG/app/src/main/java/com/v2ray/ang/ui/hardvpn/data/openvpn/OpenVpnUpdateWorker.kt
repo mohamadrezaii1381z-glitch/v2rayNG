@@ -10,6 +10,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
 import androidx.work.multiprocess.RemoteWorkManager
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.ui.hardvpn.data.UpdateRoute
 import com.v2ray.ang.util.LogUtil
 import java.util.concurrent.TimeUnit
 
@@ -18,12 +19,13 @@ class OpenVpnUpdateWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val report = OpenVpnRepository(applicationContext).refresh(overdueOnly = true)
+        val repository = OpenVpnRepository(applicationContext)
+        val report = repository.refresh(UpdateRoute.current(applicationContext, vpnConnected = false), dueOnly = true)
         LogUtil.i(
             AppConfig.TAG,
             "OpenVPN daily refresh: updated=${report.updatedSources} failed=${report.failedSources}"
         )
-        return if (report.failedSources > 0 && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
+        return if (repository.hasOverdueList() && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
     }
 
     companion object {

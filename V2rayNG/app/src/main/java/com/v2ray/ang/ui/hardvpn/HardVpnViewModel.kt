@@ -14,6 +14,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.service.WireGuardSessionService
+import com.v2ray.ang.ui.hardvpn.data.AutoConnectPolicy
 import com.v2ray.ang.ui.hardvpn.data.AutoSelectPolicy
 import com.v2ray.ang.ui.hardvpn.data.ConnectTarget
 import com.v2ray.ang.ui.hardvpn.data.ConnectionOwner
@@ -24,6 +25,8 @@ import com.v2ray.ang.ui.hardvpn.data.HardVpnEngine
 import com.v2ray.ang.ui.hardvpn.data.HardVpnRepository
 import com.v2ray.ang.ui.hardvpn.data.NetworkPath
 import com.v2ray.ang.ui.hardvpn.data.PingSchedule
+import com.v2ray.ang.ui.hardvpn.data.UpdateRoute
+import com.v2ray.ang.ui.hardvpn.data.networkChanges
 import com.v2ray.ang.ui.hardvpn.data.ServerListUpdateWorker
 import com.v2ray.ang.ui.hardvpn.data.ServerPingRunner
 import com.v2ray.ang.ui.hardvpn.data.SwitchPolicy
@@ -33,16 +36,18 @@ import com.v2ray.ang.ui.hardvpn.data.WireGuardEngine
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnConfig
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnEngine
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
-import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnRepository
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnSessionState
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnUpdateWorker
-import com.v2ray.ang.ui.hardvpn.data.openvpn.isOpenVpnListOverdue
+import com.v2ray.ang.ui.hardvpn.data.openvpn.openVpnOrder
 import com.v2ray.ang.ui.hardvpn.data.isMissingEncryptionError
 import com.v2ray.ang.ui.hardvpn.data.toOwner
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -103,6 +108,13 @@ data class HardVpnUiState(
     val connectRequested: Boolean = false,
     /** What the newest connect tap asked for, kept until its attempt or cancellation has settled. */
     val connectTarget: ConnectTarget? = null,
+    /**
+     * The app chooses the server: from the tap on the automatic server, or from the failure of the
+     * last server, until that connection ends, is cancelled or the user chooses one.
+     */
+    val automatic: Boolean = false,
+    /** Servers are being tested or tried one after another; the screens show one Connecting. */
+    val autoSearching: Boolean = false,
 ) {
     val isConnected: Boolean get() = phase == ConnectionPhase.Connected
     val isBusy: Boolean get() = phase == ConnectionPhase.Connecting ||
@@ -113,13 +125,13 @@ data class HardVpnUiState(
      * The engines learn it later and forget it earlier, so until then their own ids would show
      * the previous server for a moment.
      */
-    val attempt: ConnectTarget? get() = connectTarget?.takeIf { connectRequested || isBusy }
+    val attempt: ConnectTarget? get() = connectTarget?.takeIf { connectRequested || isBusy || autoSearching }
 
     /**
      * The lists are only measured by themselves without a connection: a tunnel can falsify the
      * values, and a connection being built must not share the network with tests.
      */
-    val allowsAutoPing: Boolean get() = termsAccepted && !connectRequested && !refreshing &&
+    val allowsAutoPing: Boolean get() = termsAccepted && !connectRequested && !autoSearching && !refreshing &&
             !tracksInProcessTunnel && !isConnected && !isBusy
 
     fun serversOf(domain: ConfigDomain): List<SafeServer> = when (domain) {
@@ -134,10 +146,10 @@ data class HardVpnUiState(
 
     /**
      * What the screens show: a switch is one Connecting from the tap on, without the stop of the
-     * previous tunnel in between. [phase] keeps the engine's own state for every decision.
+     * previous tunnel in between, and so is an automatic search with all its attempts. [phase] keeps the engine's own state for every decision.
      */
     fun displayed(): HardVpnUiState =
-        if (connectRequested) copy(phase = ConnectionPhase.Connecting, statusMessage = null) else this
+        if (connectRequested || autoSearching) copy(phase = ConnectionPhase.Connecting, statusMessage = null) else this
 }
 
 /**
@@ -159,9 +171,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private val openVpnLatencyProbe = OpenVpnLatencyProbe()
     private var openVpnPingJob: Job? = null
 
-    /** End of the last finished latency test; null means the first visit since the app started. */
-    private var openVpnPingedAt: Long? = null
-    private var appOpenedAt = 0L
+    /** OpenVPN servers at the last test, so a new list is measured once and not in a loop. */
+    private var openVpnMeasuredIds = emptySet<String>()
 
     /** Server chosen by [prepareOpenVpnConnection], consumed by [startOpenVpn]. */
     private var pendingOpenVpnServer: Pair<String, OpenVpnConfig>? = null
@@ -185,6 +196,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     /** The request that runs or waits; requests follow each other through it. */
     private var requestJob: Job? = null
     private val switchPolicy = SwitchPolicy()
+
+    /** The running search of [connectAutomatically]. */
+    private var automaticJob: Job? = null
+
+    /** The server in use is not confirmed to answer yet, so it does not count as recent. */
+    private var holdRecent = false
 
     private val connectGuard = AtomicBoolean(false)
     private var connectTimeoutJob: Job? = null
@@ -222,9 +239,6 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private var pingJob: Job? = null
     private var sourceSync: Job? = null
 
-    /** Lists that were not measured since the app was opened. */
-    private val listsToMeasure = mutableSetOf<ConfigDomain>()
-
     /** Server ids at the last run, so a refreshed source is measured once and not in a loop. */
     private val measuredIds = mutableMapOf<ConfigDomain, Set<String>>()
 
@@ -232,7 +246,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         collectEngineEvents()
         refreshAll()
         keepListsMeasured()
-        keepOpenVpnListFresh()
+        keepListsFresh()
         // First-launch geodata initialization, off the main thread: install
         // geosite.dat/geoip.dat from the APK assets as soon as HardVPN opens
         // so a fresh install can connect without ever opening the upstream
@@ -250,11 +264,52 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Downloads lists that are missing or about a day old; the others are left alone. */
-    private fun syncSources() {
+    private fun syncSources(asked: Boolean = false) {
         if (sourceSync?.isActive == true) return
         sourceSync = viewModelScope.launch {
-            repository.syncSources().forEach { loadDomain(it) }
+            repository.syncSources(updateRoute(), asked).forEach { loadDomain(it) }
         }
+    }
+
+    private fun updateRoute(): UpdateRoute? = UpdateRoute.current(app, vpnConnected = _uiState.value.isConnected)
+
+    /**
+     * Updates day-old lists while the app is open. Another network or a new VPN connection is a
+     * chance for lists that failed before; [ListRetryPolicy] keeps the number of tries low. The
+     * background workers do the same work when the app is closed.
+     */
+    private fun keepListsFresh() {
+        viewModelScope.launch {
+            combine(screenVisible, networkChanges(app), uiState) { visible, network, state ->
+                UpdateMoment(
+                    visible = visible,
+                    network = network,
+                    connected = state.isConnected,
+                    allowed = state.termsAccepted && !state.isBusy && !state.connectRequested && !state.autoSearching,
+                )
+            }.distinctUntilChanged().collectLatest { moment ->
+                if (moment.network == null || !moment.allowed) return@collectLatest
+                delay(LIST_UPDATE_SETTLE_MS)
+                while (true) {
+                    // One that started before this change is still trying the old way out.
+                    sourceSync?.join()
+                    uiState.first { !it.openVpn.refreshing && !it.openVpn.loading && !it.refreshing }
+                    syncSources()
+                    refreshOpenVpnIfDue()
+                    sourceSync?.join()
+                    uiState.first { !it.openVpn.refreshing }
+                    if (!moment.visible) break
+                    delay(if (hasEmptyList()) EMPTY_LIST_CHECK_MS else LIST_CHECK_MS)
+                }
+            }
+        }
+    }
+
+    private data class UpdateMoment(val visible: Boolean, val network: Long?, val connected: Boolean, val allowed: Boolean)
+
+    private fun hasEmptyList(): Boolean = _uiState.value.let { state ->
+        MEASURED_LISTS.any { state.serversOf(it).isEmpty() && repository.sourceIds(it).isNotEmpty() } ||
+                state.openVpn.servers.isEmpty() && openVpnRepository.sources.isNotEmpty()
     }
 
     /**
@@ -388,14 +443,17 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             // A latency test must not share the network with a connection that is starting.
-            uiState.map { it.isBusy || it.connectRequested }.distinctUntilChanged().collect { busy ->
-                if (busy) {
-                    cancelOpenVpnPing()
-                } else if (_uiState.value.connectTarget != null) {
-                    // Settled: from here on the engine's own ids name the server in use.
-                    _uiState.value = _uiState.value.copy(connectTarget = null)
+            uiState.map { (it.isBusy || it.connectRequested || it.autoSearching) to it.isConnected }
+                .distinctUntilChanged().collect { (busy, connected) ->
+                    if (busy) {
+                        cancelOpenVpnPing()
+                    } else {
+                        // Settled: from here on the engine's own ids name the server in use.
+                        _uiState.value = _uiState.value.let {
+                            it.copy(connectTarget = null, automatic = it.automatic && connected)
+                        }
+                    }
                 }
-            }
         }
         viewModelScope.launch {
             openVpnEngine.stateChanges.collect { state ->
@@ -512,8 +570,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             statusMessage = null,
             sessionStartedAt = startedAt,
         )
-        pendingRecent?.let(::recordRecent)
-        pendingRecent = null
+        if (!holdRecent) {
+            pendingRecent?.let(::recordRecent)
+            pendingRecent = null
+        }
         resetTrafficBaseline()
         engine.requestTraffic()
     }
@@ -603,8 +663,13 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
      *
      * @param replaceCurrent switches to the selected server even while another one of the same
      * section is connected; the running one is stopped and confirmed first, as for any switch
+     * @param serverId a server of [domain] to use instead of its selection
      */
-    private suspend fun prepareConnection(domain: ConfigDomain, replaceCurrent: Boolean = false): Boolean {
+    private suspend fun prepareConnection(
+        domain: ConfigDomain,
+        replaceCurrent: Boolean = false,
+        serverId: String? = null,
+    ): Boolean {
         if (connectGuard.get() || _uiState.value.isBusy) return false
         if (!replaceCurrent && _uiState.value.isConnected && _uiState.value.activeDomain == domain &&
             !_uiState.value.tracksInProcessTunnel
@@ -657,14 +722,16 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             HardVpnConnectionCoordinator.markPending(domain.toOwner())
         }
 
-        val selected = if (repository.isAutoSelect(domain)) null else withContext(Dispatchers.IO) {
+        val selected = if (serverId != null) {
+            withContext(Dispatchers.IO) { repository.server(domain, serverId) }
+        } else if (repository.isAutoSelect(domain)) null else withContext(Dispatchers.IO) {
             repository.selectedServer(domain)?.let { return@withContext it }
             // Loading moves a selection whose id changed with the last list update.
             val servers = if (domain == ConfigDomain.Manual) repository.loadManual() else repository.load(domain).servers
             val guid = repository.selectedGuid(domain)
             servers.firstOrNull { it.guid == guid }
         }
-        val chosen = if (selected != null || domain == ConfigDomain.Manual) selected else {
+        val chosen = if (selected != null || serverId != null || domain == ConfigDomain.Manual) selected else {
             // Nothing selected, or that server is gone: the best one is used without asking.
             // Shown as Connecting, because testing can take seconds and must be cancellable.
             _uiState.value = _uiState.value.copy(phase = ConnectionPhase.Connecting, statusMessage = null)
@@ -791,6 +858,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private fun request(target: ConnectTarget, start: suspend () -> Unit) {
         val now = SystemClock.elapsedRealtime()
         if (!switchPolicy.acceptConnect(target, now, busy = requestJob?.isActive == true || _uiState.value.isBusy)) return
+        endAutomatic()
+        enqueue(target, start)
+    }
+
+    private fun enqueue(target: ConnectTarget, start: suspend () -> Unit) {
         val previous = requestJob
         if (_uiState.value.phase == ConnectionPhase.Connecting) {
             abandonAttempt()
@@ -809,6 +881,197 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    /**
+     * Connects to the best server of all sections and moves on by itself when one fails: Home and
+     * Explore by ping, then WireGuard, then OpenVPN. With [last], that server is tried first.
+     */
+    fun connectAutomatically(last: HomeServer? = null) {
+        // A tap on the automatic server may skip the attempt with the last one.
+        if (automaticJob?.isActive == true && (last != null || _uiState.value.automatic)) return
+        val now = SystemClock.elapsedRealtime()
+        if (!switchPolicy.acceptConnect(ConnectTarget(ConnectionOwner.None, last?.id), now, busy = false)) return
+        endAutomatic()
+        stopPing()
+        val previous = requestJob
+        if (_uiState.value.phase == ConnectionPhase.Connecting) {
+            abandonAttempt()
+        } else if (previous?.isActive == true) {
+            HardVpnConnectionCoordinator.nextOperation()
+        }
+        _uiState.value = _uiState.value.copy(
+            autoSearching = true,
+            automatic = last == null,
+            connectRequested = false,
+            connectTarget = last?.target(),
+        )
+        automaticJob = viewModelScope.launch {
+            previous?.join()
+            _uiState.first { !it.isBusy }
+            val found = (last != null && tryServer(last, verify = true)) || connectToBest(failed = last)
+            finishAutomatic(found)
+        }
+    }
+
+    /** Ends a search without touching the tunnel; the caller decides what happens to that. */
+    private fun endAutomatic() {
+        automaticJob?.cancel()
+        automaticJob = null
+        holdRecent = false
+        if (_uiState.value.autoSearching || _uiState.value.automatic) {
+            _uiState.value = _uiState.value.copy(autoSearching = false, automatic = false)
+        }
+    }
+
+    private fun finishAutomatic(found: Boolean) {
+        automaticJob = null
+        holdRecent = false
+        val state = _uiState.value
+        _uiState.value = state.copy(
+            autoSearching = false,
+            automatic = found && state.automatic,
+            phase = if (!found && state.phase == ConnectionPhase.Error) ConnectionPhase.Disconnected else state.phase,
+        )
+        if (!found) showBanner(localized(R.string.hardvpn_msg_auto_no_answer), isError = true)
+    }
+
+    private suspend fun connectToBest(failed: HomeServer?): Boolean {
+        _uiState.value = _uiState.value.copy(automatic = true, connectTarget = null)
+        // This app's own traffic goes through these two, which would falsify every test.
+        if (_uiState.value.wireGuard.activeProfileId != null) stopWireGuardAndAwait()
+        if (_uiState.value.openVpn.activeServerId != null) stopOpenVpnAndAwait()
+
+        val servers = awaitXrayServers().filter { it.guid != failed?.id }
+        val now = System.currentTimeMillis()
+        val justMeasured = servers.filter {
+            it.hasMeasuredPing && AutoSelectPolicy.isFresh(repository.listMeasuredAt(it.domain), now)
+        }.sortedBy { it.pingMs }.take(AutoConnectPolicy.MAX_XRAY_ATTEMPTS)
+        if (justMeasured.any { tryXray(it, verify = true) }) return true
+
+        val first = AutoConnectPolicy.testGroup(servers - justMeasured.toSet(), AutoConnectPolicy.FIRST_GROUP)
+        if (testAndConnect(first)) return true
+        val second = AutoConnectPolicy.testGroup(servers - justMeasured.toSet() - first.toSet(), AutoConnectPolicy.SECOND_GROUP)
+        if (testAndConnect(second)) return true
+
+        val profiles = _uiState.value.wireGuard.profiles.filter { it.id != failed?.id }
+        if (profiles.take(AutoConnectPolicy.MAX_WIREGUARD_ATTEMPTS)
+                .any { tryServer(HomeServer(RecentKind.WireGuard, it.id, it.name)) }
+        ) return true
+
+        val openVpn = _uiState.value.openVpn
+        return openVpn.servers.filter { it.id != failed?.id }
+            .sortedWith(compareBy(openVpnOrder(openVpn.pings, openVpn.failedIds)) { it.id })
+            .take(AutoConnectPolicy.MAX_OPENVPN_ATTEMPTS)
+            .any { tryServer(HomeServer(RecentKind.OpenVpn, it.id, it.name, it.countryCode)) }
+    }
+
+    /** On a fresh install the first lists may still be on their way, or their download failed. */
+    private suspend fun awaitXrayServers(): List<SafeServer> {
+        suspend fun load() = MEASURED_LISTS.flatMap { repository.load(it).servers }
+        val servers = load()
+        if (servers.isNotEmpty() || MEASURED_LISTS.all { repository.sourceIds(it).isEmpty() } && sourceSync?.isActive != true) {
+            return servers
+        }
+        syncSources(asked = true)
+        val others = _uiState.value.let { it.wireGuard.profiles.isNotEmpty() || it.openVpn.servers.isNotEmpty() }
+        withTimeoutOrNull(if (others) FIRST_LIST_WITH_OTHERS_MS else FIRST_LIST_TIMEOUT_MS) {
+            while (sourceSync?.isActive == true && load().isEmpty()) delay(FIRST_LIST_POLL_MS)
+        }
+        return load()
+    }
+
+    private suspend fun testAndConnect(group: List<SafeServer>): Boolean {
+        if (group.isEmpty()) return false
+        val delays = quickTest(group.map { it.guid })
+        return AutoConnectPolicy.answered(group, delays).take(AutoConnectPolicy.MAX_XRAY_ATTEMPTS)
+            .any { tryXray(it, verify = false) }
+    }
+
+    /** Ends as soon as the choice is good enough, so the other tests cost no more traffic. */
+    private suspend fun quickTest(guids: List<String>): Map<String, Long> = coroutineScope {
+        val results = HashMap<String, Long>()
+        val run = launch {
+            pingRunner.measure(guids, QUICK_TEST_STEP_MS) { results.putAll(it) }?.let(results::putAll)
+        }
+        withTimeoutOrNull(AUTO_PING_TIMEOUT_MS) {
+            while (run.isActive && results.values.none { it > 0L }) delay(QUICK_TEST_STEP_MS)
+            withTimeoutOrNull(AutoConnectPolicy.SETTLE_MS) { run.join() }
+        }
+        run.cancelAndJoin()
+        results
+    }
+
+    private suspend fun tryXray(server: SafeServer, verify: Boolean): Boolean {
+        val kind = if (server.domain == ConfigDomain.Explore) RecentKind.Explore else RecentKind.Home
+        return tryServer(HomeServer(kind, server.guid, server.displayName, server.countryCode, server.pingMs), verify)
+    }
+
+    /**
+     * One attempt of an automatic connection. Xray reports a tunnel to a dead server as connected
+     * too, so with [verify] a latency test through the server runs at the same time.
+     */
+    private suspend fun tryServer(server: HomeServer, verify: Boolean = false): Boolean = coroutineScope {
+        val xray = server.kind == RecentKind.Home || server.kind == RecentKind.Explore
+        if (xray && _uiState.value.isConnected && isInUse(server)) return@coroutineScope true
+        holdRecent = verify && xray
+        val answer = if (verify && xray) async { answers(server.id) } else null
+        startAutomatic(server)
+        // Includes the end of the previous tunnel and Android's VPN question.
+        _uiState.first { !it.connectRequested }
+        withTimeoutOrNull(AUTO_ATTEMPT_TIMEOUT_MS) { _uiState.first { !it.isBusy } }
+        if (!_uiState.value.isConnected || !isInUse(server)) {
+            answer?.cancel()
+            if (_uiState.value.phase == ConnectionPhase.Connecting) abandonAttempt()
+            _uiState.first { !it.isBusy }
+            return@coroutineScope false
+        }
+        // Without an answer the tunnel stays until a better server replaces it.
+        if (answer?.await() == false) return@coroutineScope false
+        holdRecent = false
+        pendingRecent?.let(::recordRecent)
+        pendingRecent = null
+        true
+    }
+
+    private suspend fun answers(guid: String): Boolean = withTimeoutOrNull(AUTO_VERIFY_TIMEOUT_MS) {
+        repeat(2) {
+            if ((pingRunner.measure(listOf(guid), QUICK_TEST_STEP_MS) {}?.get(guid) ?: 0L) > 0L) return@withTimeoutOrNull true
+        }
+        false
+    } ?: false
+
+    private fun isInUse(server: HomeServer): Boolean = when (server.kind) {
+        RecentKind.WireGuard -> _uiState.value.wireGuard.activeProfileId == server.id
+        RecentKind.OpenVpn -> _uiState.value.openVpn.activeServerId == server.id
+        RecentKind.Home, RecentKind.Explore -> !_uiState.value.tracksInProcessTunnel && engine.selectedGuid() == server.id
+    }
+
+    private fun startAutomatic(server: HomeServer) {
+        val target = server.target()
+        switchPolicy.follow(target)
+        enqueue(target) {
+            when (server.kind) {
+                RecentKind.WireGuard -> if (prepareWireGuardConnection(server.id)) startWithConsent(true, ::startWireGuard)
+                RecentKind.OpenVpn -> if (prepareOpenVpnConnection(server.id)) startWithConsent(true, ::startOpenVpn)
+                RecentKind.Home, RecentKind.Explore -> {
+                    val domain = if (server.kind == RecentKind.Home) ConfigDomain.Home else ConfigDomain.Explore
+                    if (prepareConnection(domain, replaceCurrent = true, serverId = server.id)) {
+                        startWithConsent(isVpnMode(), ::startEngine)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun HomeServer.target() = ConnectTarget(
+        owner = when (kind) {
+            RecentKind.Home -> ConnectionOwner.Home
+            RecentKind.Explore -> ConnectionOwner.Explore
+            RecentKind.WireGuard -> ConnectionOwner.WireGuard
+            RecentKind.OpenVpn -> ConnectionOwner.OpenVpn
+        },
+        id = id,
+    )
 
     private fun showRealPhase() {
         if (_uiState.value.connectRequested) _uiState.value = _uiState.value.copy(connectRequested = false)
@@ -844,7 +1107,13 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun onConsentResult(granted: Boolean) {
         val start = startAfterConsent
         startAfterConsent = null
-        if (granted && start != null) start() else cancelPendingConnection()
+        if (granted && start != null) {
+            start()
+        } else {
+            // The question must not come back for the next server.
+            endAutomatic()
+            cancelPendingConnection()
+        }
         showRealPhase()
     }
 
@@ -852,6 +1121,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun onConsentUnavailable() {
         startAfterConsent = null
         _consentRequest.value = null
+        endAutomatic()
         cancelPendingConnection()
         showBanner(localized(R.string.hardvpn_msg_service_start_failed), isError = true)
     }
@@ -908,8 +1178,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     /** The user's Cancel. It also drops a request that still waits for the previous tunnel. */
     fun cancelConnection() {
         if (!switchPolicy.acceptStop(SystemClock.elapsedRealtime())) return
+        endAutomatic()
         showRealPhase()
         abandonAttempt()
+        // The failure of an attempt during the search is not the answer to a cancel.
+        clearError()
     }
 
     /**
@@ -959,6 +1232,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun disconnect() {
         if (_uiState.value.phase == ConnectionPhase.Disconnecting) return
         if (!switchPolicy.acceptStop(SystemClock.elapsedRealtime())) return
+        endAutomatic()
         showRealPhase()
         // A WireGuard-owned connection is stopped through the AmneziaWG backend;
         // anything else is the Xray daemon's.
@@ -1024,7 +1298,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
      * across all sources. Never pings every server and never invents a latency value.
      */
     private suspend fun resolveAutoServer(domain: ConfigDomain, operation: Long): SafeServer? {
-        // On a fresh install the first list may still be on its way.
+        // On a fresh install the first list may still be on its way, or its download failed.
+        if (repository.eligibleServers(domain).isEmpty()) syncSources(asked = true)
         var listWait = 0L
         while (sourceSync?.isActive == true && listWait < FIRST_LIST_TIMEOUT_MS &&
             HardVpnConnectionCoordinator.isCurrent(operation) && repository.eligibleServers(domain).isEmpty()
@@ -1043,6 +1318,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         if (candidates.isEmpty()) return null
 
         val guids = candidates.map { it.guid }
+        val earlier = repository.testDelays(guids)
         repository.clearPings(guids)
         engine.startPingBatch(guids)
 
@@ -1058,6 +1334,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
         // A complete batch ends by itself.
         if (delays.size < guids.size || delays.values.any { it == 0L }) engine.cancelPing()
+        repository.restorePings(earlier)
         loadDomain(domain)
 
         val best = candidates
@@ -1297,7 +1574,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         stopPing()
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(refreshing = true)
-            val report = repository.refresh(domain)
+            val report = repository.refresh(domain, route = updateRoute())
             _uiState.value = _uiState.value.copy(refreshing = false)
             refreshAll()
             showBanner(
@@ -1328,7 +1605,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         stopPing()
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(refreshing = true)
-            val report = repository.refresh(domain, sourceId)
+            val report = repository.refresh(domain, sourceId, updateRoute())
             _uiState.value = _uiState.value.copy(refreshing = false)
             refreshAll()
             showBanner(
@@ -1402,16 +1679,17 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     /** Reported by the screen; a configuration change does not count as leaving. */
     fun onScreenVisible(visible: Boolean) {
         if (visible && !screenVisible.value) {
-            listsToMeasure += MEASURED_LISTS
             // The daily update runs in another process, so its result is read here.
             MEASURED_LISTS.forEach(::loadDomain)
-            syncSources()
         }
         screenVisible.value = visible
-        if (!visible) stopPing()
+        if (!visible) {
+            stopPing()
+            cancelOpenVpnPing()
+        }
     }
 
-    /** Measures Home and Explore when the app opens and every few hours while it stays open. */
+    /** Measures Home and Explore every few hours while the app is open, and new lists once. */
     private fun keepListsMeasured() {
         viewModelScope.launch {
             combine(screenVisible, uiState) { visible, state -> visible && state.allowsAutoPing }
@@ -1438,9 +1716,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     private fun isListDue(domain: ConfigDomain, servers: List<SafeServer>): Boolean {
         if (servers.isEmpty()) return false
-        if (PingSchedule.isDue(repository.listMeasuredAt(domain), System.currentTimeMillis(), domain in listsToMeasure)) {
-            return true
-        }
+        if (PingSchedule.isDue(repository.listMeasuredAt(domain), System.currentTimeMillis())) return true
         return servers.first().guid !in measuredIds[domain].orEmpty() && servers.none { it.hasMeasuredPing }
     }
 
@@ -1471,18 +1747,17 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         val limit = if (asked) MAX_LIST_SERVERS else MAX_AUTO_LIST_SERVERS
         val guids = withContext(Dispatchers.Default) { PingSchedule.pick(servers, limit).map { it.guid } }
         updatePing { it.copy(domain = domain, progress = 0f, live = emptyMap()) }
+        measuredIds[domain] = servers.mapTo(HashSet(servers.size)) { it.guid }
+        // Holds when this run is interrupted, so it does not start over a moment later.
+        val retryMark = PingSchedule.retryMark(repository.listMeasuredAt(domain), System.currentTimeMillis())
+        repository.setListMeasuredAt(domain, retryMark)
         try {
             val results = pingRunner.measure(guids) { results ->
                 updatePing { it.copy(progress = results.size.toFloat() / guids.size, live = results) }
             }
             val now = System.currentTimeMillis()
             val answered = results?.values.orEmpty().any { it > 0L }
-            measuredIds[domain] = servers.mapTo(HashSet(servers.size)) { it.guid }
-            listsToMeasure -= domain
-            repository.setListMeasuredAt(
-                domain,
-                if (answered) now else now - PingSchedule.INTERVAL_MS + PingSchedule.RETRY_MS,
-            )
+            if (answered) repository.setListMeasuredAt(domain, now)
             if (results != null && answered) {
                 // A value from an earlier run must not outrank one that was measured now.
                 repository.clearPings(servers.filter { it.hasMeasuredPing && it.guid !in results }.map { it.guid })
@@ -1897,9 +2172,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private fun loadOpenVpn(refreshIfEmpty: Boolean = false) {
         viewModelScope.launch {
             val servers = openVpnRepository.servers()
+            val stored = withContext(Dispatchers.IO) { openVpnRepository.storedPings() }
             updateOpenVpn {
                 it.copy(
                     servers = servers,
+                    pings = if (it.pingRunning) it.pings else stored,
                     selectedServerId = openVpnRepository.selectedServerId()
                         ?.takeIf { id -> servers.any { server -> server.id == id } }
                         ?: servers.firstOrNull()?.id,
@@ -1913,32 +2190,10 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /**
-     * Downloads a missing or day-old list while the app is on screen. A failed download is repeated,
-     * and at once when a VPN connects, because the list may be blocked on the user's network.
-     */
-    private fun keepOpenVpnListFresh() {
-        if (openVpnRepository.sources.isEmpty()) return
-        viewModelScope.launch {
-            combine(screenVisible, uiState) { visible, state ->
-                val list = state.openVpn
-                val needed = visible && state.termsAccepted && !list.loading && !state.isBusy &&
-                        isOpenVpnListOverdue(list.oldestUpdateAt, System.currentTimeMillis())
-                needed to state.isConnected
-            }.distinctUntilChanged().collectLatest { (needed, _) ->
-                if (!needed) return@collectLatest
-                val pauses = if (_uiState.value.openVpn.servers.isEmpty()) OPENVPN_LIST_RETRY_MS
-                else OPENVPN_LIST_UPDATE_RETRY_MS
-                for (pause in pauses) {
-                    delay(pause)
-                    // One that started before the VPN connected is still trying the blocked route.
-                    uiState.first { !it.openVpn.refreshing }
-                    refreshOpenVpn(automatic = true)
-                    // A success ends this loop, because the list is then no longer overdue.
-                    uiState.first { !it.openVpn.refreshing }
-                }
-            }
-        }
+    private fun refreshOpenVpnIfDue() {
+        val route = updateRoute() ?: return
+        val hasServers = _uiState.value.openVpn.servers.isNotEmpty()
+        if (openVpnRepository.hasDueList(route, hasServers)) refreshOpenVpn(automatic = true)
     }
 
     /** @param automatic the user did not ask, so only the OpenVPN section shows the outcome */
@@ -1951,9 +2206,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         updateOpenVpn { it.copy(refreshing = true) }
         viewModelScope.launch {
             // An empty section asks for every list, also one that was empty when it was downloaded.
-            val overdueOnly = automatic && _uiState.value.openVpn.servers.isNotEmpty()
-            val updated = openVpnRepository.refresh(overdueOnly).updatedSources > 0
-            updateOpenVpn { it.copy(refreshing = false, refreshFailed = !updated) }
+            val dueOnly = automatic && _uiState.value.openVpn.servers.isNotEmpty()
+            val report = openVpnRepository.refresh(updateRoute(), dueOnly)
+            val updated = report.updatedSources > 0
+            updateOpenVpn {
+                it.copy(refreshing = false, refreshFailed = if (updated) false else it.refreshFailed || report.failedSources > 0)
+            }
             loadOpenVpn()
             if (automatic) return@launch
             showBanner(
@@ -1974,28 +2232,30 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         return allowed
     }
 
-    fun onAppOpened() {
-        appOpenedAt = SystemClock.elapsedRealtime()
-    }
-
     /** Called regularly while the OpenVPN section is visible; tests only when one is due. */
     fun pingOpenVpnIfDue() {
-        if (_uiState.value.openVpn.servers.isEmpty() || !mayMeasureOpenVpn()) return
-        if (OpenVpnPingSchedule.isDue(openVpnPingedAt, appOpenedAt, SystemClock.elapsedRealtime())) {
-            startOpenVpnPing(automatic = true)
-        }
+        val state = _uiState.value.openVpn
+        if (state.servers.isEmpty() || !mayMeasureOpenVpn()) return
+        val due = PingSchedule.isDue(openVpnRepository.pingedAt(), System.currentTimeMillis())
+        val newList = state.servers.none { it.id in state.pings || it.id in openVpnMeasuredIds }
+        if (due || newList) startOpenVpnPing(automatic = true)
     }
 
-    /** Numbers measured so far stay; an unfinished test is due again. */
+    /** Numbers measured so far stay. */
     fun cancelOpenVpnPing() {
         openVpnPingJob?.cancel() ?: return
         openVpnPingJob = null
         updateOpenVpn { it.copy(pingRunning = false) }
+        openVpnRepository.storePings(_uiState.value.openVpn.pings, openVpnRepository.pingedAt())
     }
 
     private fun startOpenVpnPing(automatic: Boolean = false) {
         if (openVpnPingJob != null) return
         updateOpenVpn { it.copy(pingRunning = true, pingProgress = 0f) }
+        openVpnMeasuredIds = _uiState.value.openVpn.servers.mapTo(HashSet()) { it.id }
+        // Holds when this test is interrupted, so it does not start over a moment later.
+        val retryMark = PingSchedule.retryMark(openVpnRepository.pingedAt(), System.currentTimeMillis())
+        openVpnRepository.storePings(_uiState.value.openVpn.pings, retryMark)
         openVpnPingJob = viewModelScope.launch {
             val previous = _uiState.value.openVpn.pings
             val measured = HashMap<String, Long>()
@@ -2015,10 +2275,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             openVpnPingJob = null
             // A tunnel of another app may have come up meanwhile; that test did not finish.
             val finished = mayMeasureOpenVpn()
-            if (finished) openVpnPingedAt = SystemClock.elapsedRealtime()
             // A finished test drops the old number of a server that no longer answers, but no
             // answer at all means there was no internet.
-            val pings = if (finished && measured.isNotEmpty()) measured else previous + measured
+            val complete = finished && measured.isNotEmpty()
+            val pings = if (complete) measured else previous + measured
+            openVpnRepository.storePings(pings, if (complete) System.currentTimeMillis() else retryMark)
             updateOpenVpn { it.copy(pings = pings, pingRunning = false) }
             if (finished && measured.isEmpty() && !automatic) {
                 showBanner(localized(R.string.hardvpn_ovpn_ping_no_answer), isError = true)
@@ -2028,7 +2289,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
 
     /** Through a tunnel the time would be that of the connected server plus the tested one. */
     private fun mayMeasureOpenVpn(): Boolean {
-        if (_uiState.value.isBusy || _uiState.value.connectRequested) return false
+        if (_uiState.value.isBusy || _uiState.value.connectRequested || _uiState.value.autoSearching) return false
         val connectivity = app.getSystemService(ConnectivityManager::class.java)
         return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
             ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true
@@ -2046,7 +2307,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** Pre-connect gate for OpenVPN with the same rules as [prepareWireGuardConnection]. */
-    private suspend fun prepareOpenVpnConnection(): Boolean {
+    private suspend fun prepareOpenVpnConnection(wantedId: String? = null): Boolean {
         if (connectGuard.get() || _uiState.value.isBusy) return false
         connectGuard.set(true)
         // Taken before the first wait: a cancel or a newer tap during it must end this request.
@@ -2054,7 +2315,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         connectionOperation = operation
         // Checked before anything is stopped, so a missing server never costs a connection. A daily
         // list can lose the selected server; the best one left takes its place.
-        val candidates = listOf(_uiState.value.openVpn.selectedServerId, bestOpenVpnServer(_uiState.value.openVpn)?.id)
+        val candidates = if (wantedId != null) listOf(wantedId)
+        else listOf(_uiState.value.openVpn.selectedServerId, bestOpenVpnServer(_uiState.value.openVpn)?.id)
         val found = candidates.filterNotNull().distinct().firstNotNullOfOrNull { id ->
             openVpnRepository.config(id)?.let { id to it }
         }
@@ -2308,6 +2570,8 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun showBanner(message: String, isError: Boolean = false) {
+        // One failed attempt says nothing while the next server is already being tried.
+        if (_uiState.value.autoSearching) return
         _uiState.value = _uiState.value.copy(
             banner = UiBanner(message = message, isError = isError)
         )
@@ -2329,7 +2593,13 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     companion object {
         /** How long a connect tap waits for the very first server list. */
         private const val FIRST_LIST_TIMEOUT_MS = 15_000L
+        private const val FIRST_LIST_WITH_OTHERS_MS = 5_000L
         private const val FIRST_LIST_POLL_MS = 250L
+
+        /** Longest wait for one server of an automatic connection; working ones need about two seconds. */
+        private const val AUTO_ATTEMPT_TIMEOUT_MS = 10_000L
+        private const val AUTO_VERIFY_TIMEOUT_MS = 8_000L
+        private const val QUICK_TEST_STEP_MS = 100L
         private val MEASURED_LISTS = listOf(ConfigDomain.Home, ConfigDomain.Explore)
 
         private const val CONNECT_TIMEOUT_MS = 30_000L
@@ -2338,13 +2608,12 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         /** A working server connects in about two seconds; a user who waited this long gave up on it. */
         private const val OPENVPN_GIVEN_UP_MS = 5_000L
 
-        /** Pause before each attempt to download the OpenVPN list; a new visit starts over. */
-        private val OPENVPN_LIST_RETRY_MS =
-            listOf(1_500L, 15_000L, 30_000L, 60_000L, 120_000L, 300_000L, 600_000L)
+        /** A new network or connection needs a moment before a download can succeed. */
+        private const val LIST_UPDATE_SETTLE_MS = 1_500L
 
-        /** The same when servers are already shown, so a blocked address does not cost battery. */
-        private val OPENVPN_LIST_UPDATE_RETRY_MS =
-            listOf(1_500L, 5 * 60_000L, 30 * 60_000L, 2 * 60 * 60_000L)
+        /** How often an open app checks whether a list is due; the check itself uses no traffic. */
+        private const val LIST_CHECK_MS = 5 * 60_000L
+        private const val EMPTY_LIST_CHECK_MS = 15_000L
 
         /**
          * Upper bound for a WireGuard handshake when PersistentKeepalive makes

@@ -7,6 +7,8 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.hardvpn.data.AndroidKeystoreKeyProvider
 import com.v2ray.ang.ui.hardvpn.data.WireGuardConfigStore
+import com.v2ray.ang.ui.hardvpn.data.ListUpdateFailures
+import com.v2ray.ang.ui.hardvpn.data.UpdateRoute
 import com.v2ray.ang.ui.hardvpn.data.isListOverdue
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
@@ -68,20 +70,23 @@ data class OpenVpnFailures(val at: Map<String, Long> = emptyMap()) {
 
     fun ids(now: Long): Set<String> = at.filterValues { isRecent(it, now) }.keys
 
-    fun encode(): Set<String> = at.map { (id, time) -> "$id $time" }.toSet()
+    fun encode(): Set<String> = encodeIdNumbers(at)
 
     companion object {
         const val KEEP_MS = 12 * 60 * 60_000L
 
-        fun decode(entries: Set<String>?): OpenVpnFailures = OpenVpnFailures(
-            entries.orEmpty().mapNotNull { entry ->
-                entry.substringAfter(' ', "").toLongOrNull()?.let { entry.substringBefore(' ') to it }
-            }.toMap()
-        )
+        fun decode(entries: Set<String>?): OpenVpnFailures = OpenVpnFailures(decodeIdNumbers(entries))
 
         private fun isRecent(time: Long, now: Long) = now - time in 0..KEEP_MS
     }
 }
+
+internal fun encodeIdNumbers(numbers: Map<String, Long>): Set<String> = numbers.map { (id, number) -> "$id $number" }.toSet()
+
+internal fun decodeIdNumbers(entries: Set<String>?): Map<String, Long> =
+    entries.orEmpty().mapNotNull { entry ->
+        entry.substringAfter(' ', "").toLongOrNull()?.let { entry.substringBefore(' ') to it }
+    }.toMap()
 
 /** Best first: measured servers by ping, then unmeasured ones, then those that recently refused. */
 fun openVpnOrder(pings: Map<String, Long>, failedIds: Set<String>): Comparator<String> =
@@ -164,6 +169,17 @@ class OpenVpnRepository(
         MmkvManager.encodeSettings(KEY_FAILURES, updated.encode().toMutableSet())
     }
 
+    /** Results of the last latency tests, kept until the next one replaces them. */
+    fun storedPings(): Map<String, Long> =
+        decodeIdNumbers(MmkvManager.decodeSettingsStringSet(KEY_PINGS))
+
+    fun storePings(pings: Map<String, Long>, measuredAt: Long) {
+        MmkvManager.encodeSettings(KEY_PINGS, encodeIdNumbers(pings).toMutableSet())
+        MmkvManager.encodeSettings(KEY_PINGED_AT, measuredAt)
+    }
+
+    fun pingedAt(): Long = MmkvManager.decodeSettingsLong(KEY_PINGED_AT, 0L)
+
     private fun failures() = OpenVpnFailures.decode(MmkvManager.decodeSettingsStringSet(KEY_FAILURES))
 
     /** Server of the tunnel this process started, so a reopened screen can attribute it. */
@@ -180,12 +196,26 @@ class OpenVpnRepository(
     /** Time of the last download of the source that waits longest; 0 when one never succeeded. */
     fun oldestUpdateAt(): Long = sources.minOfOrNull { updatedAt(it) } ?: 0L
 
-    /** @param overdueOnly skips lists that are less than a day old */
-    suspend fun refresh(overdueOnly: Boolean = false): OpenVpnRefreshReport = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
+    /** A list is about a day old and its last failure, if any, is long enough ago for [route]. */
+    fun hasDueList(route: UpdateRoute, hasServers: Boolean): Boolean = sources.any { isDue(it, route, hasServers) }
+
+    private fun isDue(source: OpenVpnSource, route: UpdateRoute, hasServers: Boolean): Boolean =
+        isOpenVpnListOverdue(updatedAt(source), System.currentTimeMillis()) &&
+                ListUpdateFailures.mayTry(source.id, route, hasServers)
+
+    fun hasOverdueList(): Boolean =
+        sources.any { isOpenVpnListOverdue(updatedAt(it), System.currentTimeMillis()) }
+
+    /** @param dueOnly skips lists that are fresh or failed a short time ago; see [hasDueList] */
+    suspend fun refresh(
+        route: UpdateRoute?,
+        dueOnly: Boolean = false,
+    ): OpenVpnRefreshReport = withContext(Dispatchers.IO) {
         val results = sources
-            .filter { !overdueOnly || isOpenVpnListOverdue(updatedAt(it), now) }
-            .map { refreshSource(it) }
+            .filter { !dueOnly || (route != null && isDue(it, route, hasServers = true)) }
+            .map { source ->
+                refreshSource(source).also { ListUpdateFailures.record(source.id, route, updated = it) }
+            }
         OpenVpnRefreshReport(
             updatedSources = results.count { it },
             failedSources = results.count { !it },
@@ -262,6 +292,8 @@ class OpenVpnRepository(
         const val KEY_FAILURES = "hardvpn_openvpn_failures"
         const val KEY_LAST_UPDATED = "hardvpn_openvpn_last_updated"
         const val KEY_SOURCE_UPDATED = "hardvpn_openvpn_updated_"
+        const val KEY_PINGED_AT = "hardvpn_openvpn_pinged_at"
+        const val KEY_PINGS = "hardvpn_openvpn_pings"
         const val KEY_SELECTED = "hardvpn_openvpn_selected"
     }
 }

@@ -27,21 +27,6 @@ import javax.crypto.spec.SecretKeySpec
 /** What a latency test needs of one server. Engine-side only: it holds the server's address. */
 data class OpenVpnProbeTarget(val id: String, val config: OpenVpnConfig)
 
-/** When a latency test starts by itself. Times are monotonic milliseconds. */
-object OpenVpnPingSchedule {
-    const val INTERVAL_MS = 3 * 60 * 60_000L
-
-    /** Leaving the app for a moment, such as for a permission dialog, is not a new visit. */
-    const val MIN_GAP_MS = 5 * 60_000L
-
-    /** [lastRunAt] is the last finished test, or null; [openedAt] is when the app last came to the front. */
-    fun isDue(lastRunAt: Long?, openedAt: Long, now: Long): Boolean {
-        if (lastRunAt == null) return true
-        val age = now - lastRunAt
-        return age >= INTERVAL_MS || (openedAt > lastRunAt && age >= MIN_GAP_MS)
-    }
-}
-
 /**
  * Measures the round trip from this device to OpenVPN servers, without the OpenVPN core:
  *  - TCP: the time to open a connection, if the server then answers an OpenVPN handshake. An open

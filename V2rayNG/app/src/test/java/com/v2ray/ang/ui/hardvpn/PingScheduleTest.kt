@@ -17,26 +17,21 @@ class PingScheduleTest {
     )
 
     @Test
-    fun neverMeasuredIsDue() {
-        assertTrue(PingSchedule.isDue(0L, now, opened = false))
+    fun listsAreMeasuredEveryFiveHours() {
+        val hour = 3_600_000L
+        assertTrue(PingSchedule.isDue(0L, now))
+        assertFalse(PingSchedule.isDue(now - 5 * hour + 1, now))
+        assertTrue(PingSchedule.isDue(now - 5 * hour, now))
+        assertTrue(PingSchedule.isDue(now + 5_000L, now), "a clock that was set back")
     }
 
     @Test
-    fun openingMeasuresAgainExceptRightAfterARun() {
-        assertFalse(PingSchedule.isDue(now - 60_000L, now, opened = true))
-        assertTrue(PingSchedule.isDue(now - PingSchedule.REOPEN_GAP_MS, now, opened = true))
-        assertFalse(PingSchedule.isDue(now - PingSchedule.REOPEN_GAP_MS, now, opened = false))
-    }
-
-    @Test
-    fun openAppRepeatsAfterThreeHours() {
-        assertEquals(1L, PingSchedule.remainingMs(now - PingSchedule.INTERVAL_MS + 1, now, opened = false))
-        assertTrue(PingSchedule.isDue(now - PingSchedule.INTERVAL_MS, now, opened = false))
-    }
-
-    @Test
-    fun clockSetBackIsDue() {
-        assertTrue(PingSchedule.isDue(now + 5_000L, now, opened = false))
+    fun anInterruptedRunIsRepeatedAfterHalfAnHour() {
+        val mark = PingSchedule.retryMark(0L, now)
+        assertFalse(PingSchedule.isDue(mark, now + 29 * 60_000L))
+        assertTrue(PingSchedule.isDue(mark, now + 30 * 60_000L))
+        // A recent complete run still counts.
+        assertEquals(now - 1_000L, PingSchedule.retryMark(now - 1_000L, now))
     }
 
     @Test

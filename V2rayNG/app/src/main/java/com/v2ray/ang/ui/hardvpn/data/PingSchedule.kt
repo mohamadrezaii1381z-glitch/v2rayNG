@@ -6,31 +6,22 @@ import kotlin.random.Random
 /** When the server lists are measured without a tap, and which servers a run covers. */
 object PingSchedule {
 
-    /** Repeat while the app stays open. */
-    const val INTERVAL_MS = 3 * 60 * 60_000L
+    /** Results stay stored and visible for as long as it takes until the next run. */
+    const val INTERVAL_MS = 5 * 60 * 60_000L
 
-    /** Leaving and reopening the app within this time does not measure again. */
-    const val REOPEN_GAP_MS = 2 * 60_000L
-
-    /** Next try after a run in which no server answered, which usually means a bad network. */
-    const val RETRY_MS = 10 * 60_000L
+    /** Next try after a run that no server answered, or that a connection or leaving the app ended. */
+    const val RETRY_MS = 30 * 60_000L
 
     /** Keeps the start of the app, and the seconds after a disconnect, free for the user. */
     const val SETTLE_MS = 2_000L
 
-    /**
-     * @param measuredAtMs end of the last run, 0 for none
-     * @param opened the app was opened and has not measured since
-     */
-    fun isDue(measuredAtMs: Long, nowMs: Long, opened: Boolean): Boolean =
-        remainingMs(measuredAtMs, nowMs, opened) == 0L
+    /** @param measuredAtMs end of the last run, 0 for none. A clock that was set back counts as due. */
+    fun isDue(measuredAtMs: Long, nowMs: Long): Boolean =
+        measuredAtMs <= 0L || nowMs - measuredAtMs !in 0L until INTERVAL_MS
 
-    /** Time until the next run. A clock that was set back counts as due. */
-    fun remainingMs(measuredAtMs: Long, nowMs: Long, opened: Boolean): Long {
-        val age = nowMs - measuredAtMs
-        if (measuredAtMs <= 0L || age < 0L) return 0L
-        return ((if (opened) REOPEN_GAP_MS else INTERVAL_MS) - age).coerceAtLeast(0L)
-    }
+    /** What to store as the end of a run without a usable result, so the next one is [RETRY_MS] away. */
+    fun retryMark(previousMs: Long, nowMs: Long): Long =
+        maxOf(previousMs.takeIf { it <= nowMs } ?: 0L, nowMs - INTERVAL_MS + RETRY_MS)
 
     /**
      * Up to [limit] servers. In a longer list one half repeats the fastest known servers and the

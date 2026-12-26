@@ -46,6 +46,8 @@ private fun SafeServer.toHomeServer(kind: RecentKind) = HomeServer(kind, guid, d
  */
 fun currentHomeServer(state: HardVpnUiState): HomeServer? {
     val attempt = state.attempt
+    // The automatic connection is still looking for one.
+    if (state.autoSearching && attempt == null) return null
     when (attempt?.owner) {
         // Automatic selection moves the selection of its section to the server it found.
         ConnectionOwner.Home ->

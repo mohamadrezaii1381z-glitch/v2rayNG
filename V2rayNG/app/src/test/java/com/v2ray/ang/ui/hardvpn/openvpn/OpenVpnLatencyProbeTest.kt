@@ -5,7 +5,8 @@ import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnFailures
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnHandshakePacket
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnLatencyProbe
 import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnProbeTarget
-import com.v2ray.ang.ui.hardvpn.data.openvpn.OpenVpnPingSchedule
+import com.v2ray.ang.ui.hardvpn.data.openvpn.decodeIdNumbers
+import com.v2ray.ang.ui.hardvpn.data.openvpn.encodeIdNumbers
 import com.v2ray.ang.ui.hardvpn.data.openvpn.openVpnOrder
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -116,14 +117,11 @@ class OpenVpnLatencyProbeTest {
     }
 
     @Test
-    fun automaticTestRunsOnOpenAndEveryThreeHours() {
-        val minute = 60_000L
-        val lastRun = 600 * minute
-        assertTrue(OpenVpnPingSchedule.isDue(null, 0L, 0L))
-        assertFalse(OpenVpnPingSchedule.isDue(lastRun, 0L, lastRun + 179 * minute))
-        assertTrue(OpenVpnPingSchedule.isDue(lastRun, 0L, lastRun + 180 * minute))
-        assertTrue(OpenVpnPingSchedule.isDue(lastRun, lastRun + 10 * minute, lastRun + 10 * minute))
-        assertFalse(OpenVpnPingSchedule.isDue(lastRun, lastRun + minute, lastRun + minute))
+    fun resultsSurviveStorage() {
+        val pings = mapOf("a" to 40L, "b" to 900L)
+        assertEquals(pings, decodeIdNumbers(encodeIdNumbers(pings)))
+        assertEquals(emptyMap<String, Long>(), decodeIdNumbers(null))
+        assertEquals(mapOf("a" to 1L), decodeIdNumbers(setOf("a 1", "broken", "b x")))
     }
 
     @Test

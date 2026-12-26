@@ -24,7 +24,7 @@ class ServerListUpdateWorker(context: Context, params: WorkerParameters) : Corou
 
     override suspend fun doWork(): Result {
         val repository = HardVpnRepository(applicationContext as AngApplication)
-        val changed = repository.syncSources()
+        val changed = repository.syncSources(UpdateRoute.current(applicationContext, vpnConnected = false))
         val overdue = repository.hasOverdueSource()
         LogUtil.i(AppConfig.TAG, "HardVPN daily lists: changed=$changed overdue=$overdue")
         return if (overdue && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()

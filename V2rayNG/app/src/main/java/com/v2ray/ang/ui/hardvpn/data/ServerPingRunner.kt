@@ -16,10 +16,14 @@ class ServerPingRunner(private val engine: HardVpnEngine) {
     /**
      * Tests [guids] and returns the delay of each server that was tested, negative for no answer,
      * or null when the test service was told to stop, for example from its notification.
-     * [onProgress] receives all results so far, at most twice a second. A batch that goes silent
+     * [onProgress] receives all results so far, at most once per [stepMs]. A batch that goes silent
      * ends with what it has, because the test service may have been killed.
      */
-    suspend fun measure(guids: List<String>, onProgress: (Map<String, Long>) -> Unit): Map<String, Long>? {
+    suspend fun measure(
+        guids: List<String>,
+        stepMs: Long = STEP_MS,
+        onProgress: (Map<String, Long>) -> Unit,
+    ): Map<String, Long>? {
         val batch = UUID.randomUUID().toString()
         val results = HashMap<String, Long>(guids.size)
         var cancelled = false
@@ -43,9 +47,9 @@ class ServerPingRunner(private val engine: HardVpnEngine) {
                 var reported = 0
                 var silentMs = 0L
                 while (!ended.isCompleted && silentMs < SILENCE_LIMIT_MS) {
-                    withTimeoutOrNull(STEP_MS) { ended.await() }
+                    withTimeoutOrNull(stepMs) { ended.await() }
                     if (results.size == reported) {
-                        silentMs += STEP_MS
+                        silentMs += stepMs
                     } else {
                         silentMs = 0L
                         reported = results.size

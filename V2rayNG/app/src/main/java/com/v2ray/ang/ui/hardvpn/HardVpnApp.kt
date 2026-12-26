@@ -82,18 +82,13 @@ fun HardVpnApp(
     }
 
     var overlay by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(isResumed) { if (isResumed) viewModel.onAppOpened() }
     val openVpnVisible = isResumed && overlay == null && state.destination == HardVpnDestination.OpenVpn
     val hasOpenVpnServers = state.openVpn.servers.isNotEmpty()
     LaunchedEffect(openVpnVisible, hasOpenVpnServers) {
         if (!openVpnVisible || !hasOpenVpnServers) return@LaunchedEffect
-        try {
-            while (true) {
-                viewModel.pingOpenVpnIfDue()
-                kotlinx.coroutines.delay(PING_CHECK_INTERVAL_MS)
-            }
-        } finally {
-            viewModel.cancelOpenVpnPing()
+        while (true) {
+            viewModel.pingOpenVpnIfDue()
+            kotlinx.coroutines.delay(PING_CHECK_INTERVAL_MS)
         }
     }
     var addSourceDomain by rememberSaveable { mutableStateOf<ConfigDomain?>(null) }
@@ -111,12 +106,13 @@ fun HardVpnApp(
             state.phase == ConnectionPhase.Connecting -> viewModel.cancelConnection()
             domain != ConfigDomain.Home -> onConnectRequest(domain)
             else -> {
-                // Home always has a target: the last server that worked, or the best one.
-                val target = lastUsedServer(state) ?: homeTarget(state)?.takeIf { it.kind != RecentKind.Home }
+                val last = lastUsedServer(state)
                 when {
-                    target != null -> onRecentConnectRequest(target)
-                    homeFallback(state) == RecentKind.Explore -> onConnectRequest(ConfigDomain.Explore)
-                    else -> onConnectRequest(ConfigDomain.Home)
+                    // The last server that worked; when it fails, the best one takes over.
+                    last != null -> viewModel.connectAutomatically(last)
+                    // Chosen by hand in the Home list, which is never replaced silently.
+                    state.autoSelect || state.homeChosen -> onConnectRequest(ConfigDomain.Home)
+                    else -> viewModel.connectAutomatically()
                 }
             }
         }

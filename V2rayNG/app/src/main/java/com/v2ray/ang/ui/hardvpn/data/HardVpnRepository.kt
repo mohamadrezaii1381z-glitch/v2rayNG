@@ -4,8 +4,10 @@ import androidx.annotation.StringRes
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
+import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
+import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
@@ -237,7 +239,10 @@ class HardVpnRepository(private val app: AngApplication) {
 
     /** The selected server alone; long lists take noticeable time to load as a whole. */
     fun selectedServer(domain: ConfigDomain): SafeServer? {
-        val guid = selectedGuid(domain) ?: return null
+        return server(domain, selectedGuid(domain) ?: return null)
+    }
+
+    fun server(domain: ConfigDomain, guid: String): SafeServer? {
         val sourceId = MmkvManager.decodeServerConfig(guid)?.subscriptionId ?: return null
         if (sourceId !in sourceIds(domain) || guid !in MmkvManager.decodeServerList(sourceId)) return null
         return toSafeServer(guid, domain, sourceId, sourceName = "")
@@ -344,15 +349,18 @@ class HardVpnRepository(private val app: AngApplication) {
         storeSourceIds(domain, sourceIds(domain) + sourceId)
 
         // A failed first download keeps the source, so the user can retry.
-        refreshSource(sourceId)
+        refreshSource(sourceId, route = null)
         AddSourceResult.Added(sourceId)
     }
 
     /**
      * Makes the stored sources match [BuiltInSources] and downloads every list that is missing or
      * older than a day. Returns the sections whose servers changed.
+     *
+     * @param route null without a network, when nothing is downloaded
+     * @param asked the user waits for a server, so an earlier failure is no reason to wait
      */
-    suspend fun syncSources(): Set<ConfigDomain> = withContext(Dispatchers.IO) {
+    suspend fun syncSources(route: UpdateRoute?, asked: Boolean = false): Set<ConfigDomain> = withContext(Dispatchers.IO) {
         val changed = mutableSetOf<ConfigDomain>()
         XRAY_DOMAINS.forEach { domain ->
             sourceIds(domain)
@@ -380,7 +388,10 @@ class HardVpnRepository(private val app: AngApplication) {
         XRAY_DOMAINS.forEach { domain ->
             sourceIds(domain).forEach { id ->
                 leaveUpstreamUpdater(id)
-                if (isOverdue(id) && refreshSource(id, onlyOverdue = true).updatedSources > 0) changed += domain
+                if (route == null || !isOverdue(id)) return@forEach
+                val hasServers = MmkvManager.decodeServerList(id).isNotEmpty()
+                if (!asked && !ListUpdateFailures.mayTry(id, route, hasServers)) return@forEach
+                if (refreshSource(id, route, onlyOverdue = true).updatedSources > 0) changed += domain
             }
         }
         changed
@@ -417,6 +428,7 @@ class HardVpnRepository(private val app: AngApplication) {
         runCatching { SubscriptionUpdater.cancelOne(app, sourceId) }
         MmkvManager.removeSubscription(sourceId)
         MmkvManager.encodeSettings(sourceFailureKey(sourceId), false)
+        ListUpdateFailures.clear(sourceId)
         storeSourceIds(domain, sourceIds(domain) - sourceId)
         if (selectedGuid(domain)?.let { MmkvManager.decodeServerConfig(it) == null } == true) {
             MmkvManager.encodeSettings(selectedKey(domain), "")
@@ -433,6 +445,7 @@ class HardVpnRepository(private val app: AngApplication) {
     suspend fun refresh(
         domain: ConfigDomain,
         onlySourceId: String? = null,
+        route: UpdateRoute?,
     ): RefreshReport = withContext(Dispatchers.IO) {
         val ids = sourceIds(domain).filter { onlySourceId == null || it == onlySourceId }
         if (ids.isEmpty()) return@withContext RefreshReport()
@@ -441,7 +454,7 @@ class HardVpnRepository(private val app: AngApplication) {
         var failed = 0
         var configs = 0
         ids.forEach { id ->
-            val single = refreshSource(id)
+            val single = refreshSource(id, route)
             updated += single.updatedSources
             failed += single.failedSources
             configs += single.importedConfigs
@@ -455,32 +468,57 @@ class HardVpnRepository(private val app: AngApplication) {
     }
 
     /** One download at a time, also between the app and the daily update in its own process. */
-    private suspend fun refreshSource(sourceId: String, onlyOverdue: Boolean = false): RefreshReport =
+    private suspend fun refreshSource(
+        sourceId: String,
+        route: UpdateRoute?,
+        onlyOverdue: Boolean = false,
+    ): RefreshReport =
         refreshMutex.withLock {
             withContext(Dispatchers.IO) {
                 RandomAccessFile(File(app.filesDir, REFRESH_LOCK), "rw").use { file ->
                     file.channel.lock().use {
-                        if (onlyOverdue && !isOverdue(sourceId)) RefreshReport() else downloadSource(sourceId)
+                        if (onlyOverdue && !isOverdue(sourceId)) RefreshReport() else downloadSource(sourceId, route)
                     }
                 }
             }
         }
 
-    private fun downloadSource(sourceId: String): RefreshReport {
+    private fun downloadSource(sourceId: String, route: UpdateRoute?): RefreshReport {
         val item = MmkvManager.decodeSubscription(sourceId)
             ?: return RefreshReport(requestedSources = 1, failedSources = 1)
         // The address that worked last comes first; the others are for networks that block it.
         val urls = BuiltInSources.find(sourceId)?.urls?.sortedByDescending { it == item.url } ?: listOf(item.url)
+        val pings = pingsByServer(sourceId)
         val result = urls.firstNotNullOfOrNull { url ->
             AngConfigManager.updateConfigViaSub(SubscriptionCache(sourceId, item.copy(url = url)))
                 .takeIf { it.successCount > 0 }
         }
 
         MmkvManager.encodeSettings(sourceFailureKey(sourceId), result == null)
+        ListUpdateFailures.record(sourceId, route, updated = result != null)
+        if (result != null && pings.isNotEmpty()) keepPings(sourceId, pings)
         return if (result != null) {
             RefreshReport(requestedSources = 1, updatedSources = 1, importedConfigs = result.configCount)
         } else {
             RefreshReport(requestedSources = 1, failedSources = 1)
+        }
+    }
+
+    /** An update gives every server a new id; the result of the last test belongs to the server. */
+    private fun keepPings(sourceId: String, pings: Map<ProfileItem, Long>) {
+        MmkvManager.decodeServerList(sourceId).forEach { guid ->
+            if (persistedPing(guid) != null) return@forEach
+            val ping = MmkvManager.decodeServerConfig(guid)?.duplicateIdentity()?.let(pings::get) ?: return@forEach
+            MmkvManager.encodeServerTestDelayMillis(guid, ping)
+        }
+    }
+
+    /** Custom configurations are left out: what tells them apart is not part of the profile. */
+    private fun pingsByServer(sourceId: String): Map<ProfileItem, Long> = buildMap {
+        MmkvManager.decodeServerList(sourceId).forEach { guid ->
+            val ping = persistedPing(guid) ?: return@forEach
+            val profile = MmkvManager.decodeServerConfig(guid)?.takeIf { it.configType != EConfigType.CUSTOM } ?: return@forEach
+            put(profile.duplicateIdentity(), ping)
         }
     }
 
@@ -619,6 +657,14 @@ class HardVpnRepository(private val app: AngApplication) {
     /** Forgets earlier results, so every value read afterwards comes from the next test. */
     suspend fun clearPings(guids: List<String>) = withContext(Dispatchers.IO) {
         MmkvManager.clearAllTestDelayResults(guids)
+    }
+
+    /** Puts earlier results back for servers whose new test did not finish. */
+    suspend fun restorePings(earlier: Map<String, Long>) = withContext(Dispatchers.IO) {
+        earlier.forEach { (guid, delay) ->
+            val current = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
+            if (current == 0L && delay != 0L) MmkvManager.encodeServerTestDelayMillis(guid, delay)
+        }
     }
 
     /** Raw test results: 0 without a result, negative for a server that did not answer. */

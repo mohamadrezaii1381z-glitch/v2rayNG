@@ -22,6 +22,11 @@ class SwitchPolicy {
         return true
     }
 
+    /** The next target of an automatic connection. It is not a tap, so a cancel right after it counts. */
+    fun follow(target: ConnectTarget) {
+        wanted = target
+    }
+
     fun acceptStop(nowMs: Long): Boolean {
         if (isDoubleTap(connectedAtMs, nowMs)) return false
         wanted = null
