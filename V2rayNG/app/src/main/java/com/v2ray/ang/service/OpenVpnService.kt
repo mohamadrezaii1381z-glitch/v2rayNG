@@ -172,6 +172,8 @@ class OpenVpnService : VpnService() {
         fun stopCore() {
             session.requestStop()
             if (!stopping.compareAndSet(false, true)) return
+            // Tells a stop by this app from an end by the core, which looks the same in its events.
+            if (BuildConfig.TEST_SERVERS) LogUtil.w(AppConfig.TAG, "OpenVPN: stop requested")
             thread(name = "OpenVPN-stop") {
                 while (thread?.isAlive == true) {
                     client?.stop()

@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.service.WireGuardSessionService
@@ -1007,7 +1008,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             withTimeoutOrNull(AutoConnectPolicy.SETTLE_MS) { run.join() }
         }
         run.cancelAndJoin()
-        LogUtil.i(AppConfig.TAG, "Automatic server: ${results.values.count { it > 0L }} of ${guids.size} answered, ${results.size} reported")
+        logAutomatic("${results.values.count { it > 0L }} of ${guids.size} answered, ${results.size} reported")
         results
     }
 
@@ -1023,7 +1024,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun tryServer(server: HomeServer, verify: Boolean = false): Boolean = coroutineScope {
         val xray = server.kind == RecentKind.Home || server.kind == RecentKind.Explore
         if (xray && _uiState.value.isConnected && isInUse(server)) return@coroutineScope true
-        LogUtil.i(AppConfig.TAG, "Automatic server: trying ${server.kind}, verify=$verify")
+        logAutomatic("trying ${server.kind}, verify=$verify")
         holdRecent = verify && xray
         val answer = if (verify && xray) async { answers(server.id) } else null
         startAutomatic(server)
@@ -1033,7 +1034,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         val limit = if (xray) CONNECT_TIMEOUT_MS + STOP_CONFIRM_TIMEOUT_MS else AUTO_ATTEMPT_TIMEOUT_MS
         withTimeoutOrNull(limit) { _uiState.first { !it.isBusy } }
         if (!_uiState.value.isConnected || !isInUse(server)) {
-            LogUtil.i(AppConfig.TAG, "Automatic server: ${server.kind} did not connect, phase=${_uiState.value.phase}")
+            logAutomatic("${server.kind} did not connect, phase=${_uiState.value.phase}")
             answer?.cancel()
             if (_uiState.value.phase == ConnectionPhase.Connecting) abandonAttempt()
             _uiState.first { !it.isBusy }
@@ -1041,13 +1042,19 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         }
         // Without an answer the tunnel stays until a better server replaces it.
         if (answer?.await() == false) {
-            LogUtil.i(AppConfig.TAG, "Automatic server: ${server.kind} connected but did not answer")
+            logAutomatic("${server.kind} connected but did not answer")
             return@coroutineScope false
         }
         holdRecent = false
         pendingRecent?.let(::recordRecent)
         pendingRecent = null
         true
+    }
+
+    /** Release builds keep warnings only, and a test build must show which attempt failed. */
+    private fun logAutomatic(message: String) {
+        if (BuildConfig.TEST_SERVERS) LogUtil.w(AppConfig.TAG, "Automatic server: $message")
+        else LogUtil.i(AppConfig.TAG, "Automatic server: $message")
     }
 
     private suspend fun answers(guid: String): Boolean = withTimeoutOrNull(AUTO_VERIFY_TIMEOUT_MS) {
