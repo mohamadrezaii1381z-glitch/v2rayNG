@@ -1,0 +1,17 @@
+{
+  "name": "hardvpn-donation-server",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "imapflow": "2.15.2",
+    "mailparser": "3.15.12",
+    "nodemailer": "11.2.0"
+  }
+}

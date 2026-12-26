@@ -7,3 +7,15 @@
 [submodule "amneziawg-android"]
 	path = amneziawg-android
 	url = https://github.com/amnezia-vpn/amneziawg-android.git
+[submodule "V2rayNG/openvpn/third_party/openvpn3"]
+	path = V2rayNG/openvpn/third_party/openvpn3
+	url = https://github.com/OpenVPN/openvpn3
+[submodule "V2rayNG/openvpn/third_party/mbedtls"]
+	path = V2rayNG/openvpn/third_party/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls
+[submodule "V2rayNG/openvpn/third_party/asio"]
+	path = V2rayNG/openvpn/third_party/asio
+	url = https://github.com/chriskohlhoff/asio
+[submodule "V2rayNG/openvpn/third_party/lz4"]
+	path = V2rayNG/openvpn/third_party/lz4
+	url = https://github.com/lz4/lz4

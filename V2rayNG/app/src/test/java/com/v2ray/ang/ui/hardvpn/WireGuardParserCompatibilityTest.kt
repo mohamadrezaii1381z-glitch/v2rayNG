@@ -21,6 +21,13 @@ class WireGuardParserCompatibilityTest {
             com.v2ray.ang.ui.hardvpn.data.WireGuardBackendValidation.validate(it)
         }
 
+    // KeyPair in the pinned engine has no equals(), so two separately parsed Configs are never
+    // equal. Compare everything they serialize to, in both the quick and the native form.
+    private fun assertSameConfig(expected: Config, actual: Config) {
+        assertEquals(expected.toAwgQuickString(), actual.toAwgQuickString())
+        assertEquals(expected.toAwgUserspaceString(), actual.toAwgUserspaceString())
+    }
+
     private val amneziaConfig = """
         [Interface]
         PrivateKey = AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHHIIIIJJJJKK0=
@@ -56,7 +63,7 @@ class WireGuardParserCompatibilityTest {
             assertTrue(quick.contains(expected), "missing after round-trip: $expected")
         }
         // Re-parsing the serialized form must be stable.
-        assertEquals(config, parse(quick))
+        assertSameConfig(config, parse(quick))
     }
 
     @Test
@@ -99,7 +106,7 @@ class WireGuardParserCompatibilityTest {
         val parsed = parse(text)
         assertEquals(2, parsed.`interface`.addresses.size)
         assertEquals(4, parsed.`interface`.dnsServers.size)
-        assertEquals(parsed, parse(parsed.toAwgQuickString()))
+        assertSameConfig(parsed, parse(parsed.toAwgQuickString()))
         val uapi = parsed.toAwgUserspaceString().lines()
         // Official Android setters represent zero padding as Optional.empty;
         // omission is native zero. Original S1/S2 lines remain in encrypted text.
@@ -114,7 +121,7 @@ class WireGuardParserCompatibilityTest {
             val store = com.v2ray.ang.ui.hardvpn.data.WireGuardConfigStore(dir) { key }
             store.save("generated", text)
             assertEquals(text, store.load("generated"))
-            assertEquals(parsed, parse(requireNotNull(store.load("generated"))))
+            assertSameConfig(parsed, parse(requireNotNull(store.load("generated"))))
         } finally {
             dir.deleteRecursively()
         }
@@ -157,7 +164,7 @@ class WireGuardParserCompatibilityTest {
             assertEquals("on", iface.disableCookies.get())
             val quick = parsed.toAwgQuickString()
             for (field in fields) assertTrue(field in quick.lines(), "lost quick field: $field")
-            assertEquals(parsed, parse(quick))
+            assertSameConfig(parsed, parse(quick))
             val native = parsed.toAwgUserspaceString().lines()
             for (field in listOf("jc=$count", "jmin=$min", "jmax=$max", "s3=8", "s4=16",
                 "i1=$chain", "i2=$chain", "i3=$chain", "i4=$chain", "i5=$chain",
@@ -190,7 +197,7 @@ class WireGuardParserCompatibilityTest {
                 assertTrue("H${index + 1} = $value" in config.toAwgQuickString().lines())
                 assertTrue("h${index + 1}=$value" in config.toAwgUserspaceString().lines())
             }
-            assertEquals(config, parse(config.toAwgQuickString()))
+            assertSameConfig(config, parse(config.toAwgQuickString()))
         }
     }
 
@@ -207,7 +214,7 @@ class WireGuardParserCompatibilityTest {
         assertEquals(hex, config.`interface`.headerProtectionKey.get().toHex())
         assertTrue("HeaderProtectionKey = $base64" in config.toAwgQuickString().lines())
         assertTrue("header_protection_key=$hex" in config.toAwgUserspaceString().lines())
-        assertEquals(config, parse(config.toAwgQuickString()))
+        assertSameConfig(config, parse(config.toAwgQuickString()))
     }
 
     @Test
@@ -236,7 +243,7 @@ class WireGuardParserCompatibilityTest {
             for (value in listOf("0", "4294967295", "1-1", "0-4294967295")) {
                 val config = parse(amneziaConfig.replace("[Peer]", "$name = $value\n\n[Peer]"))
                 assertTrue("$name = $value" in config.toAwgQuickString().lines())
-                assertEquals(config, parse(config.toAwgQuickString()))
+                assertSameConfig(config, parse(config.toAwgQuickString()))
             }
         }
     }
@@ -249,7 +256,7 @@ class WireGuardParserCompatibilityTest {
         for (slot in 1..5) {
             val config = parse(amneziaConfig.replace("[Peer]", "I$slot = $chain\n\n[Peer]"))
             assertTrue("i$slot=$chain" in config.toAwgUserspaceString().lines())
-            assertEquals(config, parse(config.toAwgQuickString()))
+            assertSameConfig(config, parse(config.toAwgQuickString()))
         }
         // No '<' means no chain in upstream, not a parse error.
         val ignored = parse(amneziaConfig.replace("[Peer]", "I1 = ignored text\n\n[Peer]"))

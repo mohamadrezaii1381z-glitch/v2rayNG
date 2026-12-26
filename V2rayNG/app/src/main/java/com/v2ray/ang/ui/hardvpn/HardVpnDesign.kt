@@ -2,36 +2,91 @@ package com.v2ray.ang.ui.hardvpn
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.v2ray.ang.R
 import java.text.Normalizer
 import java.util.Locale
 
 /*
- * HardVPN visual identity, transcribed from the supplied design source.
+ * HardVPN visual identity, taken from the logo: near-black navy, electric blue and cyan.
  * Keep these values in one place: every HardVPN surface must stay visually consistent.
  */
 
-val Navy = Color(0xFF070F1D)
-val CardColor = Color(0xFF152235)
-val SelectedCardColor = Color(0xFF172A44)
-val Muted = Color(0xFFB0BFD2)
-val ElectricBlue = Color(0xFF1772FF)
-val LightBlue = Color(0xFF9BC5FF)
+val Navy = Color(0xFF030816)
+val NavigationColor = Color(0xFF080F24)
+val CardColor = Color(0xFF0C1530)
+val SelectedCardColor = Color(0xFF10224F)
+val ControlColor = Color(0xFF0E1934)
+val Hairline = Color(0x14FFFFFF)
+
+/** Card on a map page sheet: a light veil, so it suits the blue and the violet sheet. */
+val SheetCard = Color(0x0FFFFFFF)
+val Muted = Color(0xFF98A8C8)
+val ElectricBlue = Color(0xFF1A5CFF)
+val BrandCyan = Color(0xFF17C8FF)
+val LightBlue = Color(0xFF8FC2FF)
 val HardGreen = Color(0xFF28D79C)
 val Gold = Color(0xFFF4D28A)
+val Danger = Color(0xFFFF9DAF)
 
-val CardShape = RoundedCornerShape(18.dp)
-val CardBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
+val CardShape = RoundedCornerShape(20.dp)
+val ControlShape = RoundedCornerShape(14.dp)
+val CardBorder = BorderStroke(1.dp, Hairline)
 
-/** Accent used by the "download" statistic card. */
-val UploadAccent = Color(0xFF99B3D3)
+val DownloadAccent = BrandCyan
+val UploadAccent = Color(0xFF8FA6FF)
 
-/** Power button animation timings, kept from the design source. */
+val PrimaryBrush = Brush.horizontalGradient(listOf(Color(0xFF1450FF), Color(0xFF0FA3FF)))
+
+/** Covers Latin and Persian/Arabic; other scripts fall back to the system font per glyph. */
+val HardVpnFont = FontFamily(
+    Font(R.font.vazirmatn_regular, FontWeight.Normal),
+    Font(R.font.vazirmatn_semibold, FontWeight.SemiBold),
+    Font(R.font.vazirmatn_bold, FontWeight.Bold),
+)
+
+private val HardVpnColors = darkColorScheme(
+    primary = ElectricBlue,
+    onPrimary = Color.White,
+    background = Navy,
+    onBackground = Color.White,
+    surface = CardColor,
+    onSurface = Color.White,
+    surfaceContainerHigh = CardColor,
+    onSurfaceVariant = Muted,
+    outline = Hairline,
+    error = Danger,
+)
+
+private val HardVpnTypography = Typography().run {
+    copy(
+        headlineSmall = headlineSmall.copy(fontFamily = HardVpnFont),
+        titleLarge = titleLarge.copy(fontFamily = HardVpnFont),
+        bodyLarge = bodyLarge.copy(fontFamily = HardVpnFont, letterSpacing = 0.sp),
+        bodyMedium = bodyMedium.copy(fontFamily = HardVpnFont, letterSpacing = 0.sp),
+        labelLarge = labelLarge.copy(fontFamily = HardVpnFont, letterSpacing = 0.sp),
+    )
+}
+
+/** HardVPN is always dark and branded, whatever the system theme or dynamic colour says. */
+@Composable
+fun HardVpnTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = HardVpnColors, typography = HardVpnTypography, content = content)
+}
+
+/** Duration of a connection colour change, and of one turn of the connecting arc. */
 const val POWER_COLOR_MS = 600
-const val RING_ROTATION_MS = 1_750
-const val RING_FADE_MS = 300
+const val RING_ROTATION_MS = 1_400
 
 /** Minimum delay between two traffic samples; the daemon is not polled while hidden. */
 const val TRAFFIC_SAMPLE_INTERVAL_MS = 2_000L
@@ -46,25 +101,11 @@ fun searchKey(value: String): String = CombiningMarks.replace(
     Normalizer.normalize(value, Normalizer.Form.NFD), ""
 ).lowercase(Locale.ROOT)
 
-/** Human readable speed; never shows a fabricated value, "--" when there is no sample. */
+/** Human readable speed; never shows a fabricated value, "—" when there is no sample. */
 fun formatSpeed(bytesPerSecond: Long): String {
     if (bytesPerSecond <= 0L) return "0 B/s"
     val units = arrayOf("B/s", "KB/s", "MB/s", "GB/s")
     var value = bytesPerSecond.toDouble()
-    var index = 0
-    while (value >= 1024 && index < units.lastIndex) {
-        value /= 1024
-        index++
-    }
-    return if (index == 0) "${value.toLong()} ${units[index]}"
-    else String.format(Locale.US, "%.1f %s", value, units[index])
-}
-
-/** Session totals, shown small under the speed cards. */
-fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
     var index = 0
     while (value >= 1024 && index < units.lastIndex) {
         value /= 1024
@@ -86,12 +127,12 @@ fun formatDuration(totalSeconds: Long): String {
 }
 
 fun pingLabel(pingMs: Long?): String =
-    pingMs?.takeIf { it > 0L }?.let { "$it ms" } ?: "--"
+    pingMs?.takeIf { it > 0L }?.let { "$it ms" } ?: "—"
 
 fun pingColor(pingMs: Long?): Color = when {
     pingMs == null || pingMs <= 0L -> Muted
-    pingMs < 60L -> HardGreen
-    pingMs < 120L -> LightBlue
+    pingMs < 100L -> HardGreen
+    pingMs < 200L -> LightBlue
     else -> Gold
 }
 
@@ -103,9 +144,3 @@ fun activeSignalBars(pingMs: Long?): Int = when {
     pingMs < 150L -> 2
     else -> 1
 }
-
-/** Typography scale used by the HardVPN shell. */
-val HeaderTitleSize = 20.sp
-val SectionLabelSize = 11.sp
-val BodySize = 14.sp
-val CaptionSize = 11.sp

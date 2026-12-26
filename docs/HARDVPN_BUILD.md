@@ -18,7 +18,7 @@ Compared against upstream `2dust/v2rayNG` master:
 | HardVPN additions | `ui/hardvpn/**` (UI + thin coordinator), launcher activity, app name, native packaging guard |
 
 The HardVPN connection coordinator is only an orchestration layer: it
-serializes connect/disconnect requests from Home / ExploreVPN / Manual Import
+serializes connect/disconnect requests from Home / ExploreVPN
 and then calls the official `LauncherManager`/`CoreVpnService`. There is one
 Android VPN connection at a time, owned by the official service.
 
@@ -38,7 +38,7 @@ disable it; a missing library crashes Connect at runtime with
 `UnsatisfiedLinkError`.
 
 Supported ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`.
-Redmi Note 12 (Snapdragon 685 / Dimensity 1080 variants) is **arm64-v8a**.
+Most current phones are **arm64-v8a**.
 
 ## Windows (Git Bash / MSYS2 UCRT64) build prerequisites
 
@@ -110,6 +110,13 @@ No manual native-library copying is needed:
   on the generation task, so verification never runs before generation.
   Building manually as described below is still possible but not required.
 
+- OpenVPN engine: the `:openvpn` module (`V2rayNG/openvpn`) compiles the OpenVPN 3
+  core from the pinned submodules under `V2rayNG/openvpn/third_party` with CMake as
+  part of the normal build. Prerequisites: those submodules
+  (`git submodule update --init --recursive`), CMake 3.22.1 and NDK 26.1.10909125,
+  which AGP downloads when the SDK licenses are accepted. The result is
+  `lib/<abi>/libhardvpn_openvpn.so`. Licenses: `docs/OPENVPN_LICENSES.md`.
+
 So: clone (with submodules), open `V2rayNG/` in Android Studio, sync, build.
 
 ## Verification status
@@ -117,8 +124,8 @@ So: clone (with submodules), open `V2rayNG/` in Android Studio, sync, build.
 Native and APK builds require a machine with JDK/Android SDK/NDK. Until a
 build has actually run and the APK inspected for
 `lib/arm64-v8a/libhev-socks5-tunnel.so`, treat connectivity as **not
-device-verified**; final confirmation is a real connection on the Redmi
-Note 12.
+device-verified**; final confirmation is a real connection on an
+arm64-v8a phone.
 
 ## AmneziaWG (WireGuard section) engine
 

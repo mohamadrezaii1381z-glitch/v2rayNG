@@ -304,7 +304,6 @@
     <string name="title_translators">Translators</string>
     <string name="title_tg_channel">Telegram channel</string>
 
-    <string name="title_pref_promotion">Promotion</string>
 
     <string name="title_pref_auto_update_subscription">Automatically update subscriptions</string>
     <string name="summary_pref_auto_update_subscription">Update your subscriptions automatically at set intervals in the background. Depending on the device, this feature may not always work</string>
@@ -314,7 +313,6 @@
     <string name="title_outbound_domain_resolve_method">Outbound domain resolution</string>
     <string name="title_mode">Mode</string>
     <string name="title_mode_help">Click me for more help</string>
-    <string name="title_language">Language</string>
     <string name="title_ui_settings">UI settings</string>
     <string name="title_pref_ui_mode_night">UI mode settings</string>
     <string name="title_pref_dynamic_color">Enable dynamic color</string>
@@ -361,7 +359,6 @@
     <string name="title_sort_by_test_results">Sort by test results</string>
     <string name="title_filter_config">Filter configs</string>
     <string name="filter_config_all">All</string>
-    <string name="summary_scan_qrcode">Tap the screen to open the camera and scan</string>
     <string name="title_del_duplicate_config_count">Delete %d duplicate configs</string>
     <string name="title_del_config_count">Delete %d configs</string>
     <string name="title_import_config_count">Import %d configs</string>
@@ -437,12 +434,6 @@
     <string name="toast_invalid_observatory_duration">Invalid duration. Use a value like 3m or 30s.</string>
     <string name="toast_invalid_observatory_sampling">Invalid sampling. Use a positive number.</string>
 
-    <string name="update_check_for_update">Check for update</string>
-    <string name="update_already_latest_version">Already on the latest version</string>
-    <string name="update_new_version_found">New version found: %s</string>
-    <string name="update_now">Update now</string>
-    <string name="update_check_pre_release">Check pre-release versions</string>
-    <string name="update_checking_for_update">Checking for update…</string>
 
     <string name="title_policy_group_type">Policy group type</string>
     <string name="title_policy_group_subscription_id">From subscription group</string>
@@ -550,10 +541,6 @@
     <string name="acc_share_log">Share log</string>
     <string name="acc_remove">Remove proxy chain member</string>
     <string name="acc_add_member">Add proxy chain member</string>
-    <string name="acc_start_scanner">Start QR scanner</string>
-    <string name="acc_stop_scanner">Stop QR scanner</string>
-    <string name="acc_turn_torch_on">Turn flashlight on</string>
-    <string name="acc_turn_torch_off">Turn flashlight off</string>
     <string name="acc_select_image">Select image to scan</string>
     <string name="acc_locked">This rule is kept when importing presets</string>
     <string name="acc_open_menu">Open navigation menu</string>
@@ -562,9 +549,7 @@
     <string name="acc_save">Save</string>
     <string name="acc_update_subscriptions">Update subscriptions</string>
     <string name="acc_per_app_proxy_information">Per-app proxy information</string>
-    <string name="permission_camera">Camera</string>
     <string name="permission_notification">Notification</string>
-    <string name="permission_local_network">Local network</string>
     <string name="subscription_update_updating">Updating subscription: %1$s</string>
     <string name="subscription_update_progress">Testing %2$s: %1$s</string>
     <string name="tasker_blurb_start">Start %1$s</string>

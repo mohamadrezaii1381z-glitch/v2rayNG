@@ -14,9 +14,13 @@ import com.v2ray.ang.service.CoreTestService
 import com.v2ray.ang.service.SubscriptionUpdateService
 import com.v2ray.ang.util.LogUtil
 import java.io.Serializable
+import java.util.concurrent.atomic.AtomicBoolean
 
 object MessageHelper {
     const val EXTRA_REQUEST_ID = "requestId"
+
+    /** This process started a test since its last cancel. */
+    private val testStarted = AtomicBoolean(false)
 
     /**
      * Sends a message to the service.
@@ -71,6 +75,16 @@ object MessageHelper {
         sendMsg(ctx, AppConfig.BROADCAST_ACTION_ACTIVITY, what, content, requestId)
     }
 
+    /** Commands from the background are refused; the service has long been in foreground by then. */
+    private fun startOrStop(ctx: Context, intent: Intent) {
+        try {
+            ctx.startService(intent)
+        } catch (e: IllegalStateException) {
+            LogUtil.w(AppConfig.TAG, "Test service: cancel command refused, stopping it instead", e)
+            ctx.stopService(intent)
+        }
+    }
+
     /**
      * Sends a message to the test service.
      *
@@ -85,6 +99,7 @@ object MessageHelper {
             requestId?.let { intent.putExtra(EXTRA_REQUEST_ID, it) }
             when (message.key) {
                 AppConfig.MSG_MEASURE_CONFIG_START -> {
+                    testStarted.set(true)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         ContextCompat.startForegroundService(ctx, intent)
                     } else {
@@ -93,8 +108,10 @@ object MessageHelper {
                 }
 
                 AppConfig.MSG_MEASURE_CONFIG_CANCEL -> {
-                    // Do not wake up service just to cancel; stop only if it is already running.
-                    ctx.stopService(intent)
+                    // Do not wake up service just to cancel. A test of this process is cancelled by
+                    // command, which Android delivers after the start: stopping a service before it
+                    // entered foreground kills its process.
+                    if (testStarted.getAndSet(false)) startOrStop(ctx, intent) else ctx.stopService(intent)
                 }
 
                 else -> {
