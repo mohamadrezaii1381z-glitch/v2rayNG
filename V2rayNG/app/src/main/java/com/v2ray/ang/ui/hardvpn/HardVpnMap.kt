@@ -58,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -473,9 +472,13 @@ fun FlagMarker(
 }
 
 private val DragonDisc = Brush.verticalGradient(listOf(Color(0xFF1C1D21), Color(0xFF060607)))
+private val DragonRim = Brush.verticalGradient(listOf(Color(0x38FFFFFF), Color(0x05FFFFFF)))
 private val MarkDisc = Brush.verticalGradient(listOf(Color(0xFF12307A), Color(0xFF081433)))
 
-/** Colours of the ring around a marker. [shade] darkens the map between ring and disc. */
+/**
+ * Look of the ring around a marker. [shade] darkens the map between ring and disc; [glow] is a
+ * light that fades out around the ring, instead of the flat halo.
+ */
 @Immutable
 private class RingTint(
     val idle: Color,
@@ -483,13 +486,14 @@ private class RingTint(
     val line: Float = 0.6f,
     val lineWidth: Dp = 1.5.dp,
     val shade: Float = 0f,
+    val glow: Boolean = false,
 )
 
 private val HomeRing = RingTint(HomeMapTheme.idle.accent, HomeMapTheme.connected.accent)
 
 /** Red until the tunnel is up, then the same green as everywhere else in the app. */
 private val DragonRing =
-    RingTint(Color(0xFFFF3040), HomeMapTheme.connected.accent, line = 1f, lineWidth = 2.dp, shade = 0.45f)
+    RingTint(Color(0xFFFF3040), HomeMapTheme.connected.accent, line = 1f, lineWidth = 2.dp, shade = 0.45f, glow = true)
 
 /** Marker without a place: the dragon for WireGuard, the logo when the country is unknown. */
 @Composable
@@ -504,7 +508,10 @@ fun EmblemMarker(
     MarkerRing(if (dragon) DragonRing else HomeRing, phase, animate, diameter, onClick, label) {
         val disc = diameter * 0.84f
         Box(
-            Modifier.size(disc).background(if (dragon) DragonDisc else MarkDisc, CircleShape),
+            Modifier
+                .size(disc)
+                .background(if (dragon) DragonDisc else MarkDisc, CircleShape)
+                .then(if (dragon) Modifier.border(1.dp, DragonRim, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -518,6 +525,9 @@ fun EmblemMarker(
 
 /** How far the single ripple travels when a connection comes up, in ring radii. */
 private const val RIPPLE_REACH = 0.9f
+
+/** Where the light around a glowing ring has faded out, in ring radii. */
+private const val GLOW_REACH = 1.5f
 
 @Composable
 private fun MarkerRing(
@@ -553,17 +563,27 @@ private fun MarkerRing(
                 scaleX = pressScale.value
                 scaleY = pressScale.value
             }
-            .drawBehind {
+            .drawWithCache {
                 val radius = size.minDimension / 2f
-                val wave = ripple.value
-                if (wave < 1f) {
-                    drawCircle(accent, radius * (1f + RIPPLE_REACH * wave), alpha = 0.45f * (1f - wave), style = Stroke(2.dp.toPx()))
+                val glowRadius = radius * GLOW_REACH
+                val glow = if (!tint.glow) null else Brush.radialGradient(
+                    1f / GLOW_REACH to accent.copy(alpha = 0.38f),
+                    (1f + 1f / GLOW_REACH) / 2f to accent.copy(alpha = 0.11f),
+                    1f to accent.copy(alpha = 0f),
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    radius = glowRadius,
+                )
+                onDrawBehind {
+                    val wave = ripple.value
+                    if (wave < 1f) {
+                        drawCircle(accent, radius * (1f + RIPPLE_REACH * wave), alpha = 0.45f * (1f - wave), style = Stroke(2.dp.toPx()))
+                    }
+                    if (glow != null) drawCircle(glow, glowRadius) else drawCircle(accent, radius * 1.26f, alpha = 0.09f)
+                    if (tint.shade > 0f) drawCircle(Color.Black, radius, alpha = tint.shade)
+                    drawCircle(accent, radius, alpha = 0.15f)
+                    drawCircle(accent, radius, alpha = tint.line, style = Stroke(tint.lineWidth.toPx()))
+                    if (focused) drawCircle(Color.White, radius, style = Stroke(3.dp.toPx()))
                 }
-                drawCircle(accent, radius * 1.26f, alpha = 0.09f)
-                if (tint.shade > 0f) drawCircle(Color.Black, radius, alpha = tint.shade)
-                drawCircle(accent, radius, alpha = 0.15f)
-                drawCircle(accent, radius, alpha = tint.line, style = Stroke(tint.lineWidth.toPx()))
-                if (focused) drawCircle(Color.White, radius, style = Stroke(3.dp.toPx()))
             }
             .clip(CircleShape)
             .clickable(
