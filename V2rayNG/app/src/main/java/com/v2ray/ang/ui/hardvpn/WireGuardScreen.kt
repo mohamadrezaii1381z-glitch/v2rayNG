@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,8 +55,11 @@ private val WgCard = Color(0xFF0F0A22)
 private val WgControl = Color(0xFF1A1035)
 private val WgLavender = Color(0xFFD7A6FF)
 
+/** Outline of the profile that the connect button uses. */
+private val WgSelected = Color(0x59B768FF)
+
 private val WgAction = Brush.horizontalGradient(listOf(Color(0xFFB04CFF), Color(0xFF6A1FE0)))
-private val DragonDiameter = 220.dp
+private val DragonDiameter = 164.dp
 
 /** Presentation only. All connection state and actions belong to the existing owner. */
 @Composable
@@ -252,7 +256,7 @@ fun WireGuardScreen(
             )
         }
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
@@ -292,14 +296,7 @@ fun WireGuardScreen(
         others.forEach { profile ->
             key(profile.id) {
                 WgRow(title = profile.name, enabled = true, onClick = { connectTo(profile.id) }) {
-                    Text(
-                        text = stringResource(R.string.hv_action_connect),
-                        modifier = Modifier.clearAndSetSemantics {},
-                        color = WgLavender,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
+                    RowTag(stringResource(R.string.hv_action_connect), WgLavender, Modifier.clearAndSetSemantics {})
                     DeleteButton(profile.name, enabled = !busy) { deleteTarget = profile }
                 }
             }
@@ -311,12 +308,7 @@ fun WireGuardScreen(
             onClick = { onDedicatedServer?.invoke() ?: notify(R.string.wg_ui_coming_soon) },
         ) {
             if (onDedicatedServer == null) {
-                Text(
-                    text = stringResource(R.string.hv_coming_soon),
-                    modifier = Modifier.padding(end = 12.dp),
-                    color = Muted,
-                    fontSize = 12.sp,
-                )
+                RowTag(stringResource(R.string.hv_coming_soon), Muted, Modifier.padding(end = 10.dp))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -330,6 +322,7 @@ private fun ProfileCard(name: String, onDelete: (() -> Unit)?) {
         modifier = Modifier
             .fillMaxWidth()
             .background(SheetCard, CardShape)
+            .border(1.dp, WgSelected, CardShape)
             .heightIn(min = 70.dp)
             .padding(start = 14.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -393,6 +386,22 @@ private fun SortChip(checked: Boolean, onToggle: (Boolean) -> Unit) {
             maxLines = 1,
         )
     }
+}
+
+/** Small label at the end of a row. The row itself carries the action. */
+@Composable
+private fun RowTag(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier
+            .background(color.copy(alpha = 0.13f), CircleShape)
+            .padding(horizontal = 13.dp, vertical = 4.dp),
+        color = color,
+        fontSize = 13.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+    )
 }
 
 /** Profile row. The main area and the trailing delete control are separate actions. */
