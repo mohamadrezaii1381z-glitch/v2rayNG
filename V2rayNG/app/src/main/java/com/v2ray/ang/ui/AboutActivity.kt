@@ -33,8 +33,7 @@ class AboutActivity : BaseComponentActivity() {
         AboutNavigation(
             state = state,
             onOpenLicense = viewModel::openLicense,
-            onOpenSource = { Utils.openUri(this, AppConfig.APP_URL) },
-            onOpenIssues = { Utils.openUri(this, AppConfig.APP_ISSUES_URL) },
+            onOpenWebsite = { Utils.openUri(this, AppConfig.WEBSITE_URL) },
             onOpenUpstream = { Utils.openUri(this, AppConfig.UPSTREAM_URL) },
             onOpenTranslators = { startActivity(Intent(this, TranslatorsActivity::class.java)) },
             onOpenUrl = { Utils.openUri(this, it) },

@@ -6,13 +6,13 @@
     <string name="hv_welcome_exit">Exit</string>
     <string name="hv_terms_title">Terms of use</string>
     <string name="hv_terms_service_title">The service</string>
-    <string name="hv_terms_service_body">HardVPN connects your phone to a VPN server that you choose. Free servers can be slow, stop working or be removed at any time, and no speed or availability is promised. To test the connection and update server lists, the app contacts Google, the source of each list and similar services. They see an IP address.</string>
+    <string name="hv_terms_service_body">HardVPN is provided by KAZEMIOM ENTERPRISES INC. It connects your phone to a VPN server that you choose. Free servers can be slow, stop working or be removed at any time, and no speed or availability is promised. To test the connection and update server lists, the app contacts Google, the source of each list and similar services. They see an IP address.</string>
     <string name="hv_terms_use_title">Acceptable use</string>
     <string name="hv_terms_use_body">Do not use the servers for attacks, spam, malware, fraud, child abuse material or to violate the rights of others. You are responsible for what you do through the connection and for the laws that apply to you.</string>
     <string name="hv_terms_liability_title">No guarantee</string>
-    <string name="hv_terms_liability_body">No VPN makes you fully anonymous or safe. As far as the law allows, the service is provided as it is, without a guarantee, and HardVPN is not liable for damage caused by using it or by servers that others run. Nothing here removes rights that the law of your country gives you.</string>
+    <string name="hv_terms_liability_body">No VPN makes you fully anonymous or safe. As far as the law allows, the service is provided as it is, without a guarantee, and KAZEMIOM ENTERPRISES INC. is not liable for damage caused by using it or by servers that others run. Nothing here removes rights that the law of your country gives you.</string>
     <string name="hv_terms_license_title">Open source</string>
-    <string name="hv_terms_license_body">HardVPN is a modified version of v2rayNG and is licensed under GPLv3. These terms are about the service and its servers and do not limit your rights under that licence. You do not need to accept them to use the source code or your own build of it.</string>
+    <string name="hv_terms_license_body">HardVPN is open source and licensed under GPLv3. The About page credits the projects it is built on. These terms are about the service and its servers and do not limit your rights under that licence. You do not need to accept them to use the source code or your own build of it.</string>
     <string name="hv_terms_changes_title">Changes</string>
     <string name="hv_terms_changes_body">If these terms change in an important way, the app shows them again and asks for your consent.</string>
     <string name="hv_terms_accept">I accept the terms of use.</string>

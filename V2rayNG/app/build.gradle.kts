@@ -48,6 +48,7 @@ licenseReport {
 }
 
 android {
+    // Code package only, never shown to users. The native libraries bind to its class names.
     namespace = "com.v2ray.ang"
     compileSdk = 37
     // Packaging strips the native libraries with this NDK. Without a match it silently ships
@@ -55,7 +56,8 @@ android {
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
-        applicationId = "com.v2ray.ang"
+        // Permanent after the first Play upload. The shortcuts.xml files repeat it.
+        applicationId = "net.hardvpn.app"
         minSdk = 24
         targetSdk = 37
         versionCode = 760
@@ -96,10 +98,11 @@ android {
 
     flavorDimensions.add("distribution")
     productFlavors {
-        create("fdroid") {
+        // Installed from an APK file instead of the store.
+        create("direct") {
             dimension = "distribution"
-            applicationIdSuffix = ".fdroid"
-            buildConfigField("String", "DISTRIBUTION", "\"F-Droid\"")
+            applicationIdSuffix = ".direct"
+            buildConfigField("String", "DISTRIBUTION", "\"Direct\"")
             buildConfigField("boolean", "TEST_SERVERS", project.hasProperty("testServers").toString())
         }
         create("playstore") {
@@ -118,7 +121,7 @@ android {
         // never reaches a Play Store release.
         getByName("debug") { assets.srcDir("src/testServers/assets") }
         if (project.hasProperty("testServers")) {
-            getByName("fdroid") { assets.srcDir("src/testServers/assets") }
+            getByName("direct") { assets.srcDir("src/testServers/assets") }
         }
     }
 
@@ -136,8 +139,8 @@ android {
 
     applicationVariants.all {
         val variant = this
-        val isFdroid = variant.productFlavors.any { it.name == "fdroid" }
-        if (isFdroid) {
+        val isDirect = variant.productFlavors.any { it.name == "direct" }
+        if (isDirect) {
             val versionCodes =
                 mapOf(
                     "armeabi-v7a" to 2, "arm64-v8a" to 1, "x86" to 4, "x86_64" to 3, "universal" to 0
@@ -147,7 +150,7 @@ android {
                 .map { it as com.android.build.gradle.internal.api.ApkVariantOutputImpl }
                 .forEach { output ->
                     val abi = output.getFilter("ABI") ?: "universal"
-                    output.outputFileName = "v2rayNG_${variant.versionName}-fdroid_${abi}.apk"
+                    output.outputFileName = "HardVPN_${variant.versionName}-direct_${abi}.apk"
                     if (versionCodes.containsKey(abi)) {
                         output.versionCodeOverride =
                             (100 * variant.versionCode + versionCodes[abi]!!).plus(5000000)
@@ -167,7 +170,7 @@ android {
                     else
                         "universal"
 
-                    output.outputFileName = "v2rayNG_${variant.versionName}_${abi}.apk"
+                    output.outputFileName = "HardVPN_${variant.versionName}_${abi}.apk"
                     if (versionCodes.containsKey(abi)) {
                         output.versionCodeOverride =
                             (1000000 * versionCodes[abi]!!).plus(variant.versionCode)
@@ -439,7 +442,7 @@ fun ensureSdkManager(sdk: File): File? {
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 30_000
         connection.readTimeout = 120_000
-        connection.setRequestProperty("User-Agent", "v2rayNG-Gradle")
+        connection.setRequestProperty("User-Agent", "HardVPN-Gradle")
         connection.inputStream.use { input ->
             zip.outputStream().use { output -> input.copyTo(output) }
         }
@@ -825,7 +828,7 @@ fun provisionTemurin21Jdk(): File? {
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 30_000
         connection.readTimeout = 120_000
-        connection.setRequestProperty("User-Agent", "v2rayNG-Gradle")
+        connection.setRequestProperty("User-Agent", "HardVPN-Gradle")
         connection.inputStream.use { input ->
             zip.outputStream().use { output ->
                 val buffer = ByteArray(1 shl 16)
@@ -1022,7 +1025,7 @@ val downloadLibv2ray by tasks.registering {
             connection.instanceFollowRedirects = true
             connection.connectTimeout = 30_000
             connection.readTimeout = 120_000
-            connection.setRequestProperty("User-Agent", "v2rayNG-Gradle")
+            connection.setRequestProperty("User-Agent", "HardVPN-Gradle")
             connection.inputStream.use { input ->
                 temp.outputStream().use { output -> input.copyTo(output) }
             }

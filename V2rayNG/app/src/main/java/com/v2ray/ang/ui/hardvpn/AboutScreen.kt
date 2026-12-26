@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.hardvpn.data.LicenseEntry
 import com.v2ray.ang.ui.hardvpn.data.LicenseGroup
@@ -47,8 +48,7 @@ private const val PAGE_LICENSES = "licenses"
 fun AboutNavigation(
     state: AboutUiState,
     onOpenLicense: (LicenseEntry) -> Unit,
-    onOpenSource: () -> Unit,
-    onOpenIssues: () -> Unit,
+    onOpenWebsite: () -> Unit,
     onOpenUpstream: () -> Unit,
     onOpenTranslators: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -70,8 +70,7 @@ fun AboutNavigation(
             version = state.version,
             onBack = back,
             onLicenses = { page = PAGE_LICENSES },
-            onSource = onOpenSource,
-            onIssues = onOpenIssues,
+            onWebsite = onOpenWebsite,
             onUpstream = onOpenUpstream,
             onTranslators = onOpenTranslators,
         )
@@ -101,8 +100,7 @@ private fun AboutScreen(
     version: String,
     onBack: () -> Unit,
     onLicenses: () -> Unit,
-    onSource: () -> Unit,
-    onIssues: () -> Unit,
+    onWebsite: () -> Unit,
     onUpstream: () -> Unit,
     onTranslators: () -> Unit,
 ) {
@@ -135,6 +133,12 @@ private fun AboutScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
+                    text = stringResource(R.string.hv_about_publisher),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
                     text = version,
                     color = Muted,
                     fontSize = 12.sp,
@@ -162,11 +166,14 @@ private fun AboutScreen(
             }
             HardVpnCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
+                    AboutRow(
+                        title = stringResource(R.string.hv_about_website),
+                        onClick = onWebsite,
+                        detail = AppConfig.WEBSITE_URL.removePrefix("https://"),
+                    )
                     AboutRow(stringResource(R.string.title_oss_license), onLicenses)
-                    AboutRow(stringResource(R.string.title_source_code), onSource)
                     AboutRow(stringResource(R.string.hv_about_upstream), onUpstream)
                     AboutRow(stringResource(R.string.title_translators), onTranslators)
-                    AboutRow(stringResource(R.string.title_pref_feedback), onIssues)
                 }
             }
         }

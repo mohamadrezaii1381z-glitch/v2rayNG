@@ -65,7 +65,7 @@ Most current phones are **arm64-v8a**.
    `../src/lib/object/hev-object-atomic.h`) are replaced with the real
    target file contents taken from the Git index (mode `120000`). The
    upstream checkout is never modified.
-6. Build the app from `V2rayNG/` (e.g. `./gradlew assembleFdroidDebug`).
+6. Build the app from `V2rayNG/` (e.g. `./gradlew assembleDirectDebug`).
 
 Linux/macOS: same steps; `ndk-build` is detected in `build/` as before and
 CI (`.github/workflows/build.yml`, ubuntu + NDK 30) is unchanged.

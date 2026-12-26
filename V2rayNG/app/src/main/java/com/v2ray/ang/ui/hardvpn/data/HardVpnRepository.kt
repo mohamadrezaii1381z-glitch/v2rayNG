@@ -67,7 +67,7 @@ class HardVpnRepository(private val app: AngApplication) {
         private const val TERMS_ACCEPTED_VERSION = "hardvpn_terms_accepted_version"
 
         /** Raise it when the terms or the VPN data notice change in substance: users are asked again. */
-        private const val TERMS_VERSION = 1L
+        private const val TERMS_VERSION = 2L
 
         private const val WG_PROFILES = "hardvpn_wg_profiles"
         private const val AUTO_PING_MEASURED_AT = "hardvpn_auto_ping_measured_at"
