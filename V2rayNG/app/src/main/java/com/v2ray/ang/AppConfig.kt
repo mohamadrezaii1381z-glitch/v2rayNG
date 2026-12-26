@@ -126,6 +126,9 @@ object AppConfig {
     const val GITHUB_RAW_URL = "https://raw.githubusercontent.com"
     const val GITHUB_DOWNLOAD_URL = "$GITHUB_URL/%s/releases/latest/download"
     const val ANDROID_PACKAGE_NAME_LIST_URL = "$GITHUB_RAW_URL/2dust/androidpackagenamelist/master/proxy.txt"
+    /** The publisher's website for this app. */
+    const val WEBSITE_URL = "https://hardvpn.net"
+
     /** The project this app is a modified version of. */
     const val UPSTREAM_URL = "$GITHUB_URL/2dust/v2rayNG"
 

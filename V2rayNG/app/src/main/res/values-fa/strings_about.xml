@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The mark after the company name keeps its last dot on the right side of the name. -->
+    <string name="hv_about_publisher">ناشر: KAZEMIOM ENTERPRISES INC.\u200E</string>
+    <string name="hv_about_website">وب‌سایت</string>
     <string name="hv_about_modified">HardVPN نسخهٔ تغییریافتهٔ v2rayNG است و از نوامبر ۲۰۲۶ تغییر کرده است.</string>
     <string name="hv_about_gpl">این برنامه نرم‌افزار آزاد با مجوز GNU GPL نسخهٔ ۳ است. طبق این مجوز می‌توانید از آن استفاده کنید، کدش را ببینید، آن را به دیگران بدهید و تغییرش دهید. برنامه هیچ ضمانتی ندارد.</string>
     <string name="hv_about_independent">HardVPN پروژه‌ای مستقل است. پروژه‌هایی که در بخش مجوزها آمده‌اند آن را نساخته‌اند و تأیید نکرده‌اند.</string>

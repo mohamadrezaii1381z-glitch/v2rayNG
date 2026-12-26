@@ -1,6 +1,6 @@
 # Licences
 
-HardVPN is a modified version of [v2rayNG](https://github.com/2dust/v2rayNG), changed since
+HardVPN is published by KAZEMIOM ENTERPRISES INC. It is a modified version of [v2rayNG](https://github.com/2dust/v2rayNG), changed since
 November 2026, and is distributed under the GNU GPL version 3 (`LICENSE`). This file is
 documentation, not legal advice.
 

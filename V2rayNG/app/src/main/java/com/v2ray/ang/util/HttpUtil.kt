@@ -161,7 +161,7 @@ object HttpUtil {
             if (currentUrl == null) continue
             val client = buildOkHttpClient(request.timeout, request.httpPort, request.proxyUsername, request.proxyPassword, followRedirects = false, totalTimeout = request.totalTimeout)
             val finalUserAgent = if (request.userAgent.isNullOrBlank()) {
-                "v2rayNG/${BuildConfig.VERSION_NAME}"
+                "HardVPN/${BuildConfig.VERSION_NAME}"
             } else {
                 request.userAgent
             }

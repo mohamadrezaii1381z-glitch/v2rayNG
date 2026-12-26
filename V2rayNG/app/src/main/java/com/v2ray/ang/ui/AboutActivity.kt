@@ -33,6 +33,7 @@ class AboutActivity : BaseComponentActivity() {
         AboutNavigation(
             state = state,
             onOpenLicense = viewModel::openLicense,
+            onOpenWebsite = { Utils.openUri(this, AppConfig.WEBSITE_URL) },
             onOpenSource = { Utils.openUri(this, AppConfig.APP_URL) },
             onOpenIssues = { Utils.openUri(this, AppConfig.APP_ISSUES_URL) },
             onOpenUpstream = { Utils.openUri(this, AppConfig.UPSTREAM_URL) },

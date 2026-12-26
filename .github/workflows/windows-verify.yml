@@ -1,7 +1,7 @@
-name: Windows Verify (fdroidDebug)
+name: Windows Verify (directDebug)
 
 # End-to-end verification of the fresh-clone experience on Windows:
-# clean recursive checkout -> :app:assembleFdroidDebug, during which the
+# clean recursive checkout -> :app:assembleDirectDebug, during which the
 # downloadLibv2ray Gradle task must fetch libv2ray.aar by itself (the
 # checkout deliberately contains no AAR). Both AARs are provisioned by
 # Gradle itself during the build: libv2ray.aar is downloaded by the
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 jobs:
-  fdroid-debug-windows:
+  direct-debug-windows:
     runs-on: windows-latest
     timeout-minutes: 120
 
@@ -84,11 +84,11 @@ jobs:
           $interesting | ForEach-Object { Write-Host "::error::$($_.Substring(0, [Math]::Min(250, $_.Length)))" }
         }
 
-    - name: Build fdroidDebug
+    - name: Build directDebug
       shell: pwsh
       run: |
         cd V2rayNG
-        .\gradlew.bat :app:assembleFdroidDebug --stacktrace 2>&1 | Tee-Object -FilePath gradle-build.log
+        .\gradlew.bat :app:assembleDirectDebug --stacktrace 2>&1 | Tee-Object -FilePath gradle-build.log
         if ($LASTEXITCODE -ne 0) {
           # Surface the interesting failure lines as check annotations (log
           # files are not always downloadable from every environment).
@@ -107,21 +107,21 @@ jobs:
       shell: pwsh
       run: |
         Get-Item V2rayNG\app\libs\libv2ray.aar | Select-Object Name, Length
-        Get-ChildItem V2rayNG\app\build\outputs\apk\fdroid\debug\*.apk | Select-Object Name, Length
+        Get-ChildItem V2rayNG\app\build\outputs\apk\direct\debug\*.apk | Select-Object Name, Length
 
-    - name: Upload fdroidDebug APK
+    - name: Upload directDebug APK
       uses: actions/upload-artifact@v4
       if: success()
       with:
-        name: fdroidDebug-windows
-        path: V2rayNG/app/build/outputs/apk/fdroid/debug/*.apk
+        name: directDebug-windows
+        path: V2rayNG/app/build/outputs/apk/direct/debug/*.apk
 
     # After the upload, so a failing test never withholds the APK that was built.
     - name: Run unit tests
       shell: pwsh
       run: |
         cd V2rayNG
-        .\gradlew.bat :app:testFdroidDebugUnitTest --stacktrace 2>&1 | Tee-Object -FilePath gradle-test.log
+        .\gradlew.bat :app:testDirectDebugUnitTest --stacktrace 2>&1 | Tee-Object -FilePath gradle-test.log
         if ($LASTEXITCODE -ne 0) {
           $code = $LASTEXITCODE
           Select-String -Path gradle-test.log -Pattern 'FAILED|What went wrong|e: file' |

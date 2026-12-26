@@ -1,5 +1,6 @@
 package com.v2ray.ang.util
 
+import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.UrlContentRequest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -44,6 +45,23 @@ class HttpUtilTimeoutTest {
                 }
             }
             assertEquals("abcd", HttpUtil.getUrlContentWithUserAgent(request(server)))
+        }
+    }
+
+    @Test
+    fun requestsNameThisApp() {
+        ServerSocket(0, 5, loopback).use { server ->
+            var agent: String? = null
+            thread(isDaemon = true) {
+                server.accept().use { client ->
+                    val input = client.getInputStream().bufferedReader()
+                    agent = generateSequence { input.readLine()?.ifEmpty { null } }
+                        .first { it.startsWith("User-Agent:", ignoreCase = true) }
+                    client.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray())
+                }
+            }
+            assertEquals("ok", HttpUtil.getUrlContentWithUserAgent(request(server)))
+            assertEquals("HardVPN/${BuildConfig.VERSION_NAME}", agent?.substringAfter(": "))
         }
     }
 }
