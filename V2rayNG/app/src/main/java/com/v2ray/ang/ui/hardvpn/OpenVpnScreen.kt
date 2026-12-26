@@ -249,7 +249,7 @@ fun OpenVpnScreen(
                             onClick = { onSelect(server.row.id) },
                             caption = stringResource(
                                 if (server.row.id in failedIds) R.string.hardvpn_ovpn_recently_failed
-                                else R.string.hv_public_server
+                                else R.string.hv_nav_openvpn
                             ),
                             trailing = {
                                 PingBadge(pingMs = pings[server.row.id], valueMinWidth = PingColumnWidth)

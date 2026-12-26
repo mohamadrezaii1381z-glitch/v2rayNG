@@ -103,6 +103,12 @@ data class HardVpnUiState(
     val connectRequested: Boolean = false,
     /** What the newest connect tap asked for, kept until its attempt or cancellation has settled. */
     val connectTarget: ConnectTarget? = null,
+    /**
+     * The connection belongs to Home's automatic server: true from its tap until the connection
+     * ends, is cancelled or fails, or a server is chosen. A search is one Connecting, however many
+     * servers it tries.
+     */
+    val automatic: Boolean = false,
 ) {
     val isConnected: Boolean get() = phase == ConnectionPhase.Connected
     val isBusy: Boolean get() = phase == ConnectionPhase.Connecting ||
@@ -114,6 +120,16 @@ data class HardVpnUiState(
      * the previous server for a moment.
      */
     val attempt: ConnectTarget? get() = connectTarget?.takeIf { connectRequested || isBusy }
+
+    /** Nothing connected before and no server was chosen by hand, so there is none to offer. */
+    val firstUse: Boolean get() = recents.isEmpty() && !homeChosen
+
+    /**
+     * Home shows the lightning of the automatic server instead of a server. During a search it
+     * stays until one is connected, so the flags of the tried servers do not flash by.
+     */
+    val showsAutomatic: Boolean get() = !isConnected &&
+            (automatic || (firstUse && !isBusy && attempt == null))
 
     /**
      * The lists are only measured by themselves without a connection: a tunnel can falsify the

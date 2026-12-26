@@ -193,6 +193,9 @@ fun ServerPickerScreen(
                             countryCode = server.countryCode,
                             selected = !autoSelect && server.guid == selectedGuid,
                             onClick = { onSelect(server.guid) },
+                            caption = stringResource(
+                                if (server.official) R.string.hv_official_server else R.string.hv_nav_home
+                            ),
                         ) {
                             PingBadge(pingMs = ping.of(server), valueMinWidth = PingColumnWidth)
                         }

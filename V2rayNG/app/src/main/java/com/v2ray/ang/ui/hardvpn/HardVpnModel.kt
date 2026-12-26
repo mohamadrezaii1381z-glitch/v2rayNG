@@ -50,6 +50,8 @@ data class SafeServer(
     val domain: ConfigDomain,
     val sourceId: String,
     val sourceName: String,
+    /** From a Home list of the publisher; a list the user added is not HardVPN's own. */
+    val official: Boolean = false,
 ) {
     val searchIndex: String = searchKey(
         "$displayName $location ${countryCode.orEmpty()} $sourceName"

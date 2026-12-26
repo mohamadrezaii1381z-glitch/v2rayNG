@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -52,6 +53,7 @@ fun HomeScreen(
     state: HardVpnUiState,
     isResumed: Boolean,
     onToggleConnection: () -> Unit,
+    onAutomaticConnect: () -> Unit,
     onPremiumClick: () -> Unit,
     onServerCardClick: () -> Unit,
     onRecentClick: (HomeServer) -> Unit,
@@ -68,7 +70,10 @@ fun HomeScreen(
         }
     }
 
-    val server = currentHomeServer(state)
+    val automatic = state.showsAutomatic
+    val server = if (automatic) null else currentHomeServer(state)
+    // Without any history the main button searches the best server; during a search it cancels.
+    val onMainAction = if (automatic && !state.isBusy) onAutomaticConnect else onToggleConnection
     val country = countryName(server?.countryCode)
     // The map marks a place only when the server's country is really known.
     val code = server?.countryCode?.takeIf { country != null }
@@ -83,15 +88,15 @@ fun HomeScreen(
         header = { BrandHeader(BrandCyan) { PremiumPill(onPremiumClick) } },
         markerDiameter = MarkerDiameter,
         marker = { diameter ->
-            if (code != null) {
-                FlagMarker(code, state.phase, isResumed, diameter, onToggleConnection)
-            } else {
-                EmblemMarker(server?.kind == RecentKind.WireGuard, state.phase, isResumed, diameter, onToggleConnection)
+            when {
+                automatic -> AutoMarker(state.phase, isResumed, diameter, onMainAction)
+                code != null -> FlagMarker(code, state.phase, isResumed, diameter, onMainAction)
+                else -> EmblemMarker(server?.kind == RecentKind.WireGuard, state.phase, isResumed, diameter, onMainAction)
             }
         },
         captionHeight = 86.dp,
         caption = {
-            val name = country ?: server?.name?.ifBlank { null }
+            val name = if (automatic) stringResource(R.string.hv_auto_server) else country ?: server?.name?.ifBlank { null }
             Spacer(Modifier.height(12.dp))
             if (name != null) MarkerLabel(name, HomeMapTheme)
             if (showSpeed) {
@@ -107,10 +112,10 @@ fun HomeScreen(
     ) {
         ConnectionStatus(state.phase, state.sessionStartedAt, state.statusMessage)
         Spacer(Modifier.height(8.dp))
-        ServerCard(server, country, state.autoSelect, homeFallback(state) != null, onServerCardClick)
+        ServerCard(server, country, automatic, state.automatic, homeFallback(state) != null, onServerCardClick)
         Spacer(Modifier.height(12.dp))
-        ConnectAction(phase = state.phase, onClick = onToggleConnection)
-        RecentServers(state = state, onSelect = onRecentClick)
+        ConnectAction(phase = state.phase, onClick = onMainAction)
+        QuickConnect(state = state, onAutomatic = onAutomaticConnect, onSelect = onRecentClick)
         FlowRow(horizontalArrangement = Arrangement.Center) {
             FooterLink(AppIcon.Heart, Gold, stringResource(R.string.hv_sponsors), onSponsorsClick)
             FooterLink(AppIcon.Info, LightBlue, stringResource(R.string.title_about), onAboutClick)
@@ -142,39 +147,52 @@ private fun PremiumPill(onClick: () -> Unit) {
     }
 }
 
-/** The server in use or used next. The whole card is one action that opens the server list. */
+/**
+ * The server in use or used next. The whole card is one action that opens the server list.
+ * [searches] stands for the automatic server before it is found, [automatic] for a connection
+ * that it made.
+ */
 @Composable
 private fun ServerCard(
     server: HomeServer?,
     country: String?,
-    autoSelect: Boolean,
+    searches: Boolean,
+    automatic: Boolean,
     hasServers: Boolean,
     onClick: () -> Unit,
 ) {
-    val subtitle = when (server?.kind) {
-        null -> null
-        RecentKind.WireGuard, RecentKind.OpenVpn, RecentKind.Explore -> stringResource(server.kind.label)
-        RecentKind.Home -> when {
-            autoSelect -> stringResource(R.string.hv_server_fastest)
-            country != null -> server.name
-            else -> null
+    val title = if (server != null && country != null) numberedTitle(server, country)
+    else server?.name?.ifBlank { null } ?: stringResource(
+        when {
+            searches -> R.string.hv_auto_server
+            hasServers -> R.string.hv_server_fastest
+            else -> R.string.hv_server_none
         }
+    )
+    // The narrowest phones need the room for the server's label.
+    val narrow = LocalConfiguration.current.screenWidthDp < 350
+    val subtitle = when {
+        server == null -> if (searches) stringResource(R.string.hv_auto_server_detail) else null
+        else -> stringResource(server.label)
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(CardShape)
             .background(SheetCard)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.hv_picker_title),
+                onClick = onClick,
+            )
             .heightIn(min = 70.dp)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ServerSymbol(server, size = 44.dp)
+        if (searches) AutoBadge(44.dp) else ServerSymbol(server, size = 44.dp)
         Column(modifier = Modifier.weight(1f).padding(horizontal = 13.dp)) {
             Text(
-                text = country ?: server?.name?.ifBlank { null }
-                    ?: stringResource(if (hasServers) R.string.hv_server_fastest else R.string.hv_server_none),
+                text = title,
                 color = Color.White,
                 fontSize = 17.sp,
                 lineHeight = 26.sp,
@@ -185,13 +203,17 @@ private fun ServerCard(
             // Always one line, even without a label or ping, so every server gives the same card.
             Row(
                 modifier = Modifier.height(with(LocalDensity.current) { 20.sp.toDp() }),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (subtitle != null) {
+                    // The lightning marks a server that the automatic choice found.
+                    val found = automatic && server != null
+                    val spoken = if (found) stringResource(R.string.hv_auto_from, subtitle) else subtitle
+                    if (found) AutoBolt(15.dp)
                     Text(
                         text = subtitle,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f, fill = false).semantics { contentDescription = spoken },
                         color = Muted,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
@@ -204,19 +226,20 @@ private fun ServerCard(
                         pingMs = server.pingMs,
                         gap = 6.dp,
                         fontSize = 13.sp,
-                        // The narrowest phones need the room for the label.
-                        showBars = LocalConfiguration.current.screenWidthDp >= 350,
+                        showBars = !narrow,
                     )
                 }
             }
         }
-        Text(
-            text = stringResource(if (server == null) R.string.hv_picker_title else R.string.hv_server_change),
-            color = HomeMapTheme.action,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
+        if (!narrow || server == null) {
+            Text(
+                text = stringResource(if (server == null && !searches) R.string.hv_picker_title else R.string.hv_server_change),
+                color = HomeMapTheme.action,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
         DrawIcon(
             icon = AppIcon.Chevron,
             color = HomeMapTheme.action,
@@ -244,62 +267,78 @@ private val RecentSymbolSize = 46.dp
 private val RecentTitleLine = 22.sp
 private val RecentDetailLine = 23.sp
 
-/** Servers that connected before, each one tap away. */
+/** One tap each: the automatic server first, then the servers that connected before. */
 @Composable
-private fun ColumnScope.RecentServers(state: HardVpnUiState, onSelect: (HomeServer) -> Unit) {
+private fun ColumnScope.QuickConnect(
+    state: HardVpnUiState,
+    onAutomatic: () -> Unit,
+    onSelect: (HomeServer) -> Unit,
+) {
     val recents = remember(
         state.recents, state.home, state.explore, state.wireGuard, state.openVpn,
         state.selectedHome, state.selectedExplore, state.activeDomain, state.phase,
-        state.connectTarget, state.homeChosen, state.autoSelect,
+        state.connectTarget, state.homeChosen, state.autoSelect, state.showsAutomatic,
     ) { visibleRecents(state) }
     SectionLabel(
-        text = stringResource(R.string.hv_recents),
+        text = stringResource(R.string.hv_quick_connect),
         modifier = Modifier.align(Alignment.Start).padding(top = 15.dp, bottom = 4.dp),
     )
     // As high as the tiles, so the first connection does not resize the page.
     val height = RecentSymbolSize + 14.dp + with(LocalDensity.current) { RecentTitleLine.toDp() + RecentDetailLine.toDp() }
-    if (recents.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(height)
-                .background(SheetCard, CardShape)
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.hv_recents_empty),
-                color = Muted,
-                fontSize = 13.sp,
-                lineHeight = 21.sp,
-                textAlign = TextAlign.Center,
-            )
-        }
-        return
-    }
     val titles = recentTitles(recents, recents.map { countryName(it.countryCode) })
     Row(Modifier.height(height)) {
-        recents.forEachIndexed { index, server ->
-            key(server.kind, server.id) {
-                RecentTile(
-                    server = server,
-                    title = titles[index],
-                    onClick = { onSelect(server) },
-                    modifier = Modifier.weight(1f),
+        QuickTile(
+            title = stringResource(R.string.hv_auto_short),
+            onClick = onAutomatic,
+            modifier = Modifier.weight(1f),
+            symbol = { AutoBadge(RecentSymbolSize) },
+        ) {
+            TileLabel(stringResource(R.string.hv_auto_short_detail))
+        }
+        if (recents.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(MAX_SHOWN_RECENTS.toFloat())
+                    .fillMaxHeight()
+                    .padding(start = 8.dp)
+                    .background(SheetCard, CardShape)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.hv_recents_empty),
+                    color = Muted,
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    textAlign = TextAlign.Center,
                 )
             }
+        } else {
+            recents.forEachIndexed { index, server ->
+                key(server.kind, server.id) {
+                    QuickTile(
+                        title = titles[index],
+                        onClick = { onSelect(server) },
+                        modifier = Modifier.weight(1f),
+                        symbol = { ServerSymbol(server, size = RecentSymbolSize) },
+                    ) {
+                        RecentDetail(server)
+                    }
+                }
+            }
+            // Keeps the tiles the same size while there are fewer than the maximum.
+            repeat(MAX_SHOWN_RECENTS - recents.size) { Spacer(Modifier.weight(1f)) }
         }
-        // Keeps the tiles the same size while there are fewer than the maximum.
-        repeat(MAX_SHOWN_RECENTS - recents.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
 @Composable
-private fun RecentTile(
-    server: HomeServer,
+private fun QuickTile(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier,
+    symbol: @Composable () -> Unit,
+    detail: @Composable () -> Unit,
 ) {
     val action = stringResource(R.string.hv_action_connect)
     Column(
@@ -309,7 +348,7 @@ private fun RecentTile(
             .padding(horizontal = 3.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ServerSymbol(server, size = RecentSymbolSize)
+        symbol()
         Text(
             text = title,
             modifier = Modifier.padding(top = 4.dp),
@@ -321,33 +360,43 @@ private fun RecentTile(
             // Similar names often differ only at the end.
             overflow = TextOverflow.MiddleEllipsis,
         )
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            when (server.kind) {
-                RecentKind.Home, RecentKind.Explore -> {
-                    val ping = server.pingMs?.takeIf { it > 0L }
-                    val spoken = if (ping == null) {
-                        stringResource(R.string.hv_ping_unknown)
-                    } else {
-                        stringResource(R.string.hv_ping_value, ping.toInt())
-                    }
-                    NumberText(
-                        text = pingLabel(ping),
-                        color = Muted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.semantics { contentDescription = spoken },
-                        fontWeight = FontWeight.Normal,
-                    )
-                }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { detail() }
+    }
+}
 
-                RecentKind.WireGuard, RecentKind.OpenVpn -> Text(
-                    text = stringResource(server.kind.label),
-                    color = Muted,
-                    fontSize = 12.sp,
-                    lineHeight = 19.sp,
-                    maxLines = 1,
-                )
+@Composable
+private fun TileLabel(text: String) {
+    Text(
+        text = text,
+        color = Muted,
+        fontSize = 12.sp,
+        lineHeight = 19.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** The last real ping, or the section of engines without one here. */
+@Composable
+private fun RecentDetail(server: HomeServer) {
+    when (server.kind) {
+        RecentKind.Home, RecentKind.Explore -> {
+            val ping = server.pingMs?.takeIf { it > 0L }
+            val spoken = if (ping == null) {
+                stringResource(R.string.hv_ping_unknown)
+            } else {
+                stringResource(R.string.hv_ping_value, ping.toInt())
             }
+            NumberText(
+                text = pingLabel(ping),
+                color = Muted,
+                fontSize = 12.sp,
+                modifier = Modifier.semantics { contentDescription = spoken },
+                fontWeight = FontWeight.Normal,
+            )
         }
+
+        RecentKind.WireGuard, RecentKind.OpenVpn -> TileLabel(stringResource(server.label))
     }
 }
 
@@ -361,9 +410,10 @@ private fun ServerSymbol(server: HomeServer?, size: Dp) {
     }
 }
 
-private val RecentKind.label: Int
-    @StringRes get() = when (this) {
-        RecentKind.Home -> R.string.hv_nav_home
+/** Where the server comes from. Only the publisher's own lists carry the HardVPN name. */
+private val HomeServer.label: Int
+    @StringRes get() = when (kind) {
+        RecentKind.Home -> if (official) R.string.hv_official_server else R.string.hv_nav_home
         RecentKind.Explore -> R.string.hv_nav_explore
         RecentKind.WireGuard -> R.string.hv_nav_wireguard
         RecentKind.OpenVpn -> R.string.hv_nav_openvpn

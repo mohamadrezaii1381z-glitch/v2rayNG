@@ -198,7 +198,7 @@ fun ExploreVpnScreen(
                             countryCode = server.countryCode,
                             selected = server.guid == state.selectedExplore,
                             onClick = { onSelect(server.guid) },
-                            caption = stringResource(R.string.hv_public_server),
+                            caption = stringResource(R.string.hv_nav_explore),
                         ) {
                             PingBadge(pingMs = state.ping.of(server), valueMinWidth = PingColumnWidth)
                         }

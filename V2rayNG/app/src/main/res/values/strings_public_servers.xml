@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hv_public_server">Public server</string>
     <string name="hv_donated_source">Donated servers</string>
     <string name="hv_donate_server">Donate a server</string>
 </resources>
