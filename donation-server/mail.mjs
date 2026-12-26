@@ -4,6 +4,7 @@ import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { createTransport } from 'nodemailer';
 import { parseMessage } from './config.mjs';
+import { PUBLISHER } from './consent.mjs';
 import { Limiter } from './intake.mjs';
 
 const POLL_MS = 60_000;
@@ -99,6 +100,7 @@ export class MailIntake {
       ] : []),
       '',
       'ایمیل تو از صندوق ما حذف می‌شود و آدرست ذخیره نمی‌شود.',
+      `HardVPN · ${PUBLISHER} · hardvpn.net`,
     ].join('\n');
   }
 }

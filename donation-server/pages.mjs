@@ -1,5 +1,5 @@
 // HTML of the donation site. Every value that did not come from this file goes through esc().
-import { CONSENTS, notices } from './consent.mjs';
+import { CONSENTS, PUBLISHER, notices } from './consent.mjs';
 
 const COUNTRY_CODES = [
   'AE', 'AM', 'AT', 'AU', 'AZ', 'BE', 'BG', 'BR', 'CA', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES',
@@ -24,7 +24,7 @@ const page = (title, body) => `<!DOCTYPE html>
 body{margin:0;background:#030816;color:#E8EEF8;font:16px/1.9 Vazirmatn,Tahoma,system-ui,sans-serif}
 main{max-width:640px;margin:0 auto;padding:32px 16px 64px}
 h1{font-size:26px;line-height:1.5;margin:0 0 8px}h2{font-size:19px;margin:32px 0 8px}
-p{margin:0 0 16px}a{color:#8FC2FF}.muted{color:#98A8C8}
+p{margin:0 0 16px}footer{margin-top:48px;font-size:14px}a{color:#8FC2FF}.muted{color:#98A8C8}
 .card{background:#0C1530;border-radius:16px;padding:16px;margin:0 0 16px}
 label.field{display:block;font-weight:600;margin:0 0 6px}
 textarea,select,input[type=text]{width:100%;background:#081024;color:inherit;border:1px solid #2A3C66;border-radius:12px;padding:12px;font:inherit}
@@ -37,7 +37,8 @@ button:disabled{opacity:.45;cursor:default}button.quiet{background:#1A2A52}
 .error{border:1px solid #FF9DAF;color:#FFC2C2}.warn{color:#F4D28A}
 code{display:block;direction:ltr;text-align:center;font-size:18px;word-break:break-all;background:#081024;border-radius:12px;padding:12px;user-select:all}
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
-</style></head><body><main>${body}</main></body></html>`;
+</style></head><body><main>${body}
+<footer class="muted">HardVPN · <span dir="ltr">${PUBLISHER}</span> · <a href="https://hardvpn.net">hardvpn.net</a></footer></main></body></html>`;
 
 const errorCard = (error) => error ? `<p class="card error" role="alert">${esc(error)}</p>` : '';
 

@@ -2,6 +2,9 @@
 // CONSENT.md holds the English copy of every version; change both together.
 export const CONSENT_VERSION = 1;
 
+/** Legal name of the company that a donor gives the permission to. */
+export const PUBLISHER = 'KAZEMIOM ENTERPRISES INC.';
+
 export const CONSENTS = {
   owner: 'به سن قانونی رسیده‌ام و این سرور مال من است یا از صاحبش اجازه دارم، و قوانین شرکت میزبان اجازهٔ این کار را می‌دهد.',
   sharing: 'قبول دارم HardVPN این کانفیگ را رایگان در اختیار همهٔ کاربرانش بگذارد. می‌دانم HardVPN ممکن است تبلیغ نشان دهد و درآمد آن به خودش می‌رسد.',
@@ -21,6 +24,7 @@ const SENDER = {
 
 /** Notices next to the consents, one paragraph each. */
 export const notices = (channel) => [
+  `HardVPN را شرکت ${PUBLISHER} منتشر می‌کند و اجازهٔ تو به همین شرکت داده می‌شود.`,
   PUBLIC_WARNING,
   'ربات ما به سرورت وصل می‌شود تا ببیند کار می‌کند و اتصالش رمزنگاری شده است، و تا وقتی در برنامه است هر چند ساعت دوباره امتحانش می‌کند.',
   'هر وقت بخواهی می‌توانی سرورت را پس بگیری. HardVPN هم ممکن است هر سروری را قبول نکند یا حذف کند.',

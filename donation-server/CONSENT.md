@@ -17,6 +17,7 @@ All required, as checkboxes on the site and for email, and as one button for the
 
 Notices, on all three channels:
 
+- HardVPN is published by KAZEMIOM ENTERPRISES INC., and your permission is given to this company.
 - The configuration and the server's address become public, so make a separate user for the donation
   and do not send your personal configuration or a server that runs on your home connection.
 - Our program connects to your server to see that it works and that its connection is encrypted, and
@@ -33,4 +34,4 @@ Notices, on all three channels:
 - If your server was published, after removal we keep only a hash of the configuration, the channel,
   the consent version and the submission and removal times as proof of your permission.
 
-Open for the lawyer: the exact age, how long receipts are kept, and the publisher's legal name.
+Open for the lawyer: the exact age and how long receipts are kept.
