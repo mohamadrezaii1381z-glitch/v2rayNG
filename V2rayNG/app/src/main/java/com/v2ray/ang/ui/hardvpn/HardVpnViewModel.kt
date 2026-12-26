@@ -936,12 +936,11 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private fun finishAutomatic(found: Boolean) {
         automaticJob = null
         holdRecent = false
-        val state = _uiState.value
-        _uiState.value = state.copy(
-            autoSearching = false,
-            automatic = found && state.automatic,
-            phase = if (!found && state.phase == ConnectionPhase.Error) ConnectionPhase.Disconnected else state.phase,
-        )
+        // The message below stands for the whole search, not the failure of its last server.
+        if (!found) clearError()
+        _uiState.value = _uiState.value.let {
+            it.copy(autoSearching = false, automatic = found && it.automatic)
+        }
         if (!found) showBanner(localized(R.string.hardvpn_msg_auto_no_answer), isError = true)
     }
 

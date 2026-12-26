@@ -13,7 +13,16 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.ui.hardvpn.HardVpnActivity
+import com.v2ray.ang.ui.hardvpn.data.WireGuardEngine
 import com.v2ray.ang.util.LogUtil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.launch
 
 /**
  * Foreground-service shell for an active WireGuard (AmneziaWG) session.
@@ -29,22 +38,42 @@ import com.v2ray.ang.util.LogUtil
  *
  * Privacy: the notification carries no profile name, address, endpoint or any
  * other configuration data — only fixed, generic text. It is started and
- * stopped exclusively by [com.v2ray.ang.ui.hardvpn.HardVpnViewModel] around
- * confirmed tunnel states, so it can never outlive or misrepresent a session.
+ * stopped by [com.v2ray.ang.ui.hardvpn.HardVpnViewModel] around confirmed tunnel
+ * states, and it ends by itself when the backend reports the tunnel down, so it can
+ * never outlive or misrepresent a session.
  */
 class WireGuardSessionService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var watch: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, buildSessionNotification())
         LogUtil.i(AppConfig.TAG, "WireGuard session notification started")
+        if (watch == null) watch = scope.launch { stopWithTunnel() }
         // Session-scoped: the system must never resurrect this on its own; the
         // ViewModel re-adopts a still-running tunnel through its state reconcile.
         return START_NOT_STICKY
     }
 
+    /**
+     * Another VPN, also Xray started from the quick settings tile, can end the tunnel while no
+     * screen exists that would stop this service.
+     */
+    private suspend fun stopWithTunnel() {
+        val engine = WireGuardEngine.get(this)
+        // UNKNOWN is a start or stop in progress, whose caller decides about this service.
+        engine.stateChanges
+            .onSubscription { emit(engine.state()) }
+            .first { engine.state() == WireGuardEngine.TunnelState.DOWN }
+        LogUtil.i(AppConfig.TAG, "WireGuard session: the tunnel is down, removing the notification")
+        stopSelf()
+    }
+
     override fun onDestroy() {
+        scope.cancel()
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         LogUtil.i(AppConfig.TAG, "WireGuard session notification stopped")
         super.onDestroy()
