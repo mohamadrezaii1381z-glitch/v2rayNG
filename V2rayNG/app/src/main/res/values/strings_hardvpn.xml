@@ -4,6 +4,7 @@
     <string name="hv_nav_explore">Explore</string>
     <string name="hv_nav_wireguard">WireGuard</string>
     <string name="hv_nav_openvpn" translatable="false">OpenVPN</string>
+    <string name="hv_official_server" translatable="false">HardVPN Server</string>
     <string name="hv_nav_import">Import</string>
     <string name="hv_status_connected">Connected</string>
     <string name="hv_status_disconnected">Not connected</string>
@@ -83,7 +84,12 @@
     <string name="hv_last_update">Last update: %1$s</string>
     <string name="hv_server_fastest">Fastest server</string>
     <string name="hv_server_change">Change</string>
-    <string name="hv_recents">Recent servers</string>
+    <string name="hv_quick_connect">Quick connect</string>
+    <string name="hv_auto_server">Automatic server</string>
+    <string name="hv_auto_server_detail">Lowest ping of all servers</string>
+    <string name="hv_auto_from">Automatic · %1$s</string>
+    <string name="hv_auto_short">Automatic</string>
+    <string name="hv_auto_short_detail">Fastest</string>
     <string name="hv_recents_empty">Servers you connect to will appear here.</string>
     <string name="hv_action_cancel_connect">Cancel connecting</string>
     <string name="hv_my_profiles">My profiles</string>

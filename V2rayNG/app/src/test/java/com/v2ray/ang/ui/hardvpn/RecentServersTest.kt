@@ -124,6 +124,27 @@ class RecentServersTest {
     }
 
     @Test
+    fun theLightningStandsForNoHistoryAndForASearch() {
+        assertEquals(true, state.showsAutomatic)
+        assertEquals(false, state.copy(homeChosen = true).showsAutomatic)
+        val known = state.copy(recents = listOf(entry(RecentKind.WireGuard, "w1"), entry(RecentKind.Home, "h2")))
+        assertEquals(false, known.showsAutomatic)
+        val searching = known.copy(automatic = true, phase = ConnectionPhase.Connecting)
+        assertEquals(true, searching.showsAutomatic)
+        // No server is in use yet, whichever one is being tried.
+        assertEquals(listOf("w1", "h2"), visibleRecents(searching.copy(selectedHome = "h2")).map { it.id })
+        assertEquals(false, searching.copy(phase = ConnectionPhase.Connected).showsAutomatic)
+    }
+
+    @Test
+    fun aFirstServerChosenElsewhereIsShownWhileItConnects() {
+        val target = ConnectTarget(ConnectionOwner.WireGuard, "w1")
+        val connecting = state.copy(connectRequested = true, connectTarget = target).displayed()
+        assertEquals(false, connecting.showsAutomatic)
+        assertEquals("w1", currentHomeServer(connecting)?.id)
+    }
+
+    @Test
     fun homeStartsTheLastServerThatWorkedFromAnySection() {
         fun last(kind: RecentKind, id: String) = homeTarget(state.copy(recents = listOf(entry(kind, id), entry(RecentKind.Home, "h2"))))
         assertEquals("w1", last(RecentKind.WireGuard, "w1")?.id)
@@ -182,6 +203,29 @@ class RecentServersTest {
     @Test
     fun onlyServerOfACountryIsNamedAfterIt() {
         assertEquals(listOf("Germany", "Japan"), titles("DE Speed 01" to "Germany", "JP 7" to "Japan"))
+    }
+
+    @Test
+    fun wireGuardProfilesNeverShowTheirStoredName() {
+        fun names(vararg stored: String) =
+            withWireGuardNames(stored.map { WgProfileUi(it, it, 1, true) }, "WireGuard Server").map { it.name }
+        assertEquals(listOf("WireGuard Server"), names("WARP"))
+        assertEquals(listOf("WireGuard Server 2", "WireGuard Server"), names("Cloudflare", "AmneziaWG profile"))
+    }
+
+    @Test
+    fun aTitleNamesTheCountryAndTheNumberOfTheServer() {
+        fun title(name: String) = numberedTitle(HomeServer(RecentKind.Home, "x", name), "Germany")
+        assertEquals("Germany 01", title("Speed Server 01"))
+        assertEquals("Germany", title("DE fast"))
+    }
+
+    @Test
+    fun onlyThePublishersServersAreOfficial() {
+        val own = server("h1", "Home 1", ConfigDomain.Home).copy(official = true)
+        val both = state.copy(home = DomainSnapshot(servers = listOf(own, server("h2", "Home 2", ConfigDomain.Home))))
+        assertEquals(true, homeTarget(both)?.official)
+        assertEquals(false, homeTarget(both.copy(selectedHome = "h2"))?.official)
     }
 
     @Test

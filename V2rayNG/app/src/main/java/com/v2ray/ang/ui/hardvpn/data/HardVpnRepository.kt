@@ -214,6 +214,7 @@ class HardVpnRepository(private val app: AngApplication) {
             domain = domain,
             sourceId = sourceId,
             sourceName = sourceName,
+            official = domain == ConfigDomain.Home && isBuiltIn(sourceId),
         )
     }
 

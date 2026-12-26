@@ -20,11 +20,12 @@ data class HomeServer(
     val name: String,
     val countryCode: String? = null,
     val pingMs: Long? = null,
+    val official: Boolean = false,
 )
 
 /** More than are shown, because entries whose server was deleted are skipped. */
 private const val MAX_STORED_RECENTS = 8
-const val MAX_SHOWN_RECENTS = 4
+const val MAX_SHOWN_RECENTS = 3
 
 /** Moves [entry] to the front, replacing an older record of the same server. */
 fun addRecent(entries: List<RecentEntry>, entry: RecentEntry): List<RecentEntry> =
@@ -38,7 +39,7 @@ fun addRecent(entries: List<RecentEntry>, entry: RecentEntry): List<RecentEntry>
 private fun RecentEntry.sameRenumbered(other: RecentEntry): Boolean =
     (kind == RecentKind.Home || kind == RecentKind.Explore) && name == other.name
 
-private fun SafeServer.toHomeServer(kind: RecentKind) = HomeServer(kind, guid, displayName, countryCode, pingMs)
+private fun SafeServer.toHomeServer(kind: RecentKind) = HomeServer(kind, guid, displayName, countryCode, pingMs, official)
 
 /**
  * The server Home describes: the one being connected or in use, whatever engine runs it, otherwise
@@ -152,7 +153,7 @@ private fun HardVpnUiState.resolve(entry: RecentEntry): HomeServer? = when (entr
  * gives its servers new ids, so a server is also recognised by its name within its section.
  */
 fun visibleRecents(state: HardVpnUiState): List<HomeServer> {
-    val current = currentHomeServer(state)
+    val current = if (state.showsAutomatic) null else currentHomeServer(state)
     return state.recents.mapNotNull { state.resolve(it) }
         .filterNot { it.kind == current?.kind && it.id == current.id }
         .distinctBy { it.kind to it.id }
@@ -163,6 +164,10 @@ private fun List<SafeServer>.find(entry: RecentEntry): SafeServer? =
     firstOrNull { it.guid == entry.id } ?: firstOrNull { it.displayName == entry.name }
 
 private val LastNumber = Regex("""(\p{Nd}{1,4})\P{Nd}*$""")
+
+/** Country with the last number of the server's name, so that servers of one country differ. */
+fun numberedTitle(server: HomeServer, country: String): String =
+    LastNumber.find(server.name)?.let { "$country ${it.groupValues[1]}" } ?: country
 
 /**
  * Short titles that tell the tiles apart: the country alone when only one server is there,

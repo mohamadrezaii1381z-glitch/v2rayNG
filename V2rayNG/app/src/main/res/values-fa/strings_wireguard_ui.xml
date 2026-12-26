@@ -4,7 +4,6 @@
     <string name="wg_ui_dedicated">ساخت سرور اختصاصی</string>
     <string name="wg_ui_coming_soon">ساخت سرور اختصاصی هنوز در دسترس نیست</string>
     <string name="wg_ui_sort">تغییر مرتب‌سازی بر اساس نام</string>
-    <string name="wg_ui_profile_name">پروفایل AmneziaWG</string>
     <string name="wg_ui_clipboard_empty">ابتدا پیکربندی WireGuard یا AmneziaWG را کپی کنید</string>
     <string name="wg_ui_clipboard_unavailable">خواندن کلیپ‌بورد ممکن نشد</string>
     <string name="wg_ui_import_success">پروفایل به‌صورت امن ذخیره شد</string>

@@ -176,6 +176,7 @@ fun HardVpnApp(
                     state = state,
                     isResumed = isResumed,
                     onToggleConnection = { handleConnectToggle(ConfigDomain.Home) },
+                    onAutomaticConnect = { viewModel.connectAutomatically() },
                     onPremiumClick = { overlay = "premium" },
                     onServerCardClick = { overlay = "homePicker" },
                     onRecentClick = onRecentConnectRequest,

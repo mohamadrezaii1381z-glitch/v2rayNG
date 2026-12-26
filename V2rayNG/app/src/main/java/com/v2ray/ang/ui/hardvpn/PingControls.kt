@@ -32,10 +32,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -45,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import kotlinx.coroutines.flow.first
@@ -98,19 +102,32 @@ fun BoxScope.PingFab(progress: Float?, enabled: Boolean, onClick: () -> Unit) {
                 drawArc(Color.White, -90f, 360f * shown.value.coerceIn(0.03f, 1f), false, topLeft, arc, style = style)
             }
             val scale = size.width * (if (progress == null) 0.76f else 0.5f) / 24f
-            val left = center.x - 12f * scale
-            val top = center.y - 12f * scale
-            val bolt = Path().apply {
-                BOLT.forEachIndexed { index, (x, y) ->
-                    if (index == 0) moveTo(left + x * scale, top + y * scale)
-                    else lineTo(left + x * scale, top + y * scale)
-                }
-                close()
-            }
-            drawPath(bolt, Color.White, style = Fill)
-            drawPath(bolt, Color.White, style = Stroke(1.6f * scale, join = StrokeJoin.Round))
+            drawBolt(SolidColor(Color.White), scale)
         }
     }
+}
+
+private val BoltFill = Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFFFA928)))
+
+/** Lightning of the automatic server, in the middle of its parent. */
+@Composable
+fun AutoBolt(size: Dp) {
+    Canvas(Modifier.size(size)) { drawBolt(BoltFill, this.size.minDimension / 24f) }
+}
+
+/** Filled lightning around the centre; [scale] is the size of one of its 24 grid units. */
+private fun DrawScope.drawBolt(brush: Brush, scale: Float) {
+    val left = center.x - 12f * scale
+    val top = center.y - 12f * scale
+    val bolt = Path().apply {
+        BOLT.forEachIndexed { index, (x, y) ->
+            if (index == 0) moveTo(left + x * scale, top + y * scale)
+            else lineTo(left + x * scale, top + y * scale)
+        }
+        close()
+    }
+    drawPath(bolt, brush, style = Fill)
+    drawPath(bolt, brush, style = Stroke(1.6f * scale, join = StrokeJoin.Round))
 }
 
 private val BOLT = listOf(13f to 2.5f, 4.5f to 13.5f, 11f to 13.5f, 10f to 21.5f, 19.5f to 9.8f, 12.6f to 9.8f)

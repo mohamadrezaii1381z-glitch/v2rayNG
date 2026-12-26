@@ -127,6 +127,16 @@ data class HardVpnUiState(
      */
     val attempt: ConnectTarget? get() = connectTarget?.takeIf { connectRequested || isBusy || autoSearching }
 
+    /** Nothing connected before and no server was chosen by hand, so there is none to offer. */
+    val firstUse: Boolean get() = recents.isEmpty() && !homeChosen
+
+    /**
+     * Home shows the lightning of the automatic server instead of a server. During a search it
+     * stays until one is connected, so the flags of the tried servers do not flash by.
+     */
+    val showsAutomatic: Boolean get() = !isConnected &&
+            (automatic || (firstUse && !isBusy && attempt == null))
+
     /**
      * The lists are only measured by themselves without a connection: a tunnel can falsify the
      * values, and a connection being built must not share the network with tests.
@@ -1799,7 +1809,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun refreshWireGuard() {
         _uiState.value = _uiState.value.copy(
             wireGuard = _uiState.value.wireGuard.copy(
-                profiles = repository.wireGuardProfiles(),
+                profiles = withWireGuardNames(repository.wireGuardProfiles(), localized(R.string.wg_ui_profile_name)),
             )
         )
     }

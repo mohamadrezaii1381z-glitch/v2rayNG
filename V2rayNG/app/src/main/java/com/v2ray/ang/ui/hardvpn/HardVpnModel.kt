@@ -50,6 +50,8 @@ data class SafeServer(
     val domain: ConfigDomain,
     val sourceId: String,
     val sourceName: String,
+    /** From a Home list of the publisher; a list the user added is not HardVPN's own. */
+    val official: Boolean = false,
 ) {
     val searchIndex: String = searchKey(
         "$displayName $location ${countryCode.orEmpty()} $sourceName"
@@ -151,6 +153,17 @@ data class WgProfileUi(
     val peerCount: Int,
     val isAmnezia: Boolean,
 )
+
+/**
+ * Profiles, newest first, under the one name the app shows for them. Stored names stay as they
+ * are; they can carry the brand of another service. The oldest profile keeps the plain name, so
+ * an import never renames an existing one.
+ */
+fun withWireGuardNames(profiles: List<WgProfileUi>, name: String): List<WgProfileUi> =
+    profiles.mapIndexed { index, profile ->
+        val number = profiles.size - index
+        profile.copy(name = if (number == 1) name else "$name $number")
+    }
 
 /** ISO-3166-1 alpha-2 codes we can safely recognise inside a server remark. */
 private val KNOWN_COUNTRY_CODES: Set<String> = setOf(

@@ -471,6 +471,33 @@ fun FlagMarker(
     }
 }
 
+/** Marker of the automatic server: the lightning, before any server is known. */
+@Composable
+fun AutoMarker(phase: ConnectionPhase, animate: Boolean, diameter: Dp, onClick: () -> Unit) {
+    MarkerRing(HomeRing, phase, animate, diameter, onClick) {
+        val disc = diameter * 0.84f
+        Box(
+            Modifier.size(disc).background(AutoDisc, CircleShape).border(1.dp, AutoRim, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            AutoBolt(disc * 0.62f)
+        }
+    }
+}
+
+/** The same lightning for cards and tiles. */
+@Composable
+fun AutoBadge(size: Dp) {
+    Box(
+        Modifier.size(size).background(AutoDisc, CircleShape).border(1.dp, AutoRim, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        AutoBolt(size * 0.6f)
+    }
+}
+
+private val AutoDisc = Brush.verticalGradient(listOf(Color(0xFF2456D6), Color(0xFF0C1E55)))
+private val AutoRim = Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x14FFFFFF)))
 private val DragonDisc = Brush.verticalGradient(listOf(Color(0xFF1C1D21), Color(0xFF060607)))
 private val DragonRim = Brush.verticalGradient(listOf(Color(0x38FFFFFF), Color(0x05FFFFFF)))
 private val MarkDisc = Brush.verticalGradient(listOf(Color(0xFF12307A), Color(0xFF081433)))
