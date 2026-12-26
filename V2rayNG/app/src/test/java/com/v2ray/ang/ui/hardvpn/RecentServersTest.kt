@@ -206,6 +206,14 @@ class RecentServersTest {
     }
 
     @Test
+    fun wireGuardProfilesNeverShowTheirStoredName() {
+        fun names(vararg stored: String) =
+            withWireGuardNames(stored.map { WgProfileUi(it, it, 1, true) }, "WireGuard Server").map { it.name }
+        assertEquals(listOf("WireGuard Server"), names("WARP"))
+        assertEquals(listOf("WireGuard Server 2", "WireGuard Server"), names("Cloudflare", "AmneziaWG profile"))
+    }
+
+    @Test
     fun aTitleNamesTheCountryAndTheNumberOfTheServer() {
         fun title(name: String) = numberedTitle(HomeServer(RecentKind.Home, "x", name), "Germany")
         assertEquals("Germany 01", title("Speed Server 01"))

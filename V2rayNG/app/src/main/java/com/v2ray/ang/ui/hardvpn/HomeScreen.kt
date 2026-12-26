@@ -316,13 +316,15 @@ private fun ColumnScope.QuickConnect(
         } else {
             recents.forEachIndexed { index, server ->
                 key(server.kind, server.id) {
+                    // "WireGuard Server 2" is too wide for one line of a tile.
+                    val wireGuard = server.kind == RecentKind.WireGuard
                     QuickTile(
-                        title = titles[index],
+                        title = if (wireGuard) server.name.substringBefore(' ') else titles[index],
                         onClick = { onSelect(server) },
                         modifier = Modifier.weight(1f),
                         symbol = { ServerSymbol(server, size = RecentSymbolSize) },
                     ) {
-                        RecentDetail(server)
+                        if (wireGuard) TileLabel(server.name.substringAfter(' ')) else RecentDetail(server)
                     }
                 }
             }

@@ -1532,7 +1532,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     fun refreshWireGuard() {
         _uiState.value = _uiState.value.copy(
             wireGuard = _uiState.value.wireGuard.copy(
-                profiles = repository.wireGuardProfiles(),
+                profiles = withWireGuardNames(repository.wireGuardProfiles(), localized(R.string.wg_ui_profile_name)),
             )
         )
     }
