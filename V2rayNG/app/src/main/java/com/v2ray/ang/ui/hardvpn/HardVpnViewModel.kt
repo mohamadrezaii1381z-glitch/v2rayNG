@@ -998,6 +998,7 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
             withTimeoutOrNull(AutoConnectPolicy.SETTLE_MS) { run.join() }
         }
         run.cancelAndJoin()
+        LogUtil.i(AppConfig.TAG, "Automatic server: ${results.values.count { it > 0L }} of ${guids.size} answered, ${results.size} reported")
         results
     }
 
@@ -1013,20 +1014,27 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun tryServer(server: HomeServer, verify: Boolean = false): Boolean = coroutineScope {
         val xray = server.kind == RecentKind.Home || server.kind == RecentKind.Explore
         if (xray && _uiState.value.isConnected && isInUse(server)) return@coroutineScope true
+        LogUtil.i(AppConfig.TAG, "Automatic server: trying ${server.kind}, verify=$verify")
         holdRecent = verify && xray
         val answer = if (verify && xray) async { answers(server.id) } else null
         startAutomatic(server)
         // Includes the end of the previous tunnel and Android's VPN question.
         _uiState.first { !it.connectRequested }
-        withTimeoutOrNull(AUTO_ATTEMPT_TIMEOUT_MS) { _uiState.first { !it.isBusy } }
+        // How long Xray takes to start depends on the phone and not on the server; it has its own limit.
+        val limit = if (xray) CONNECT_TIMEOUT_MS + STOP_CONFIRM_TIMEOUT_MS else AUTO_ATTEMPT_TIMEOUT_MS
+        withTimeoutOrNull(limit) { _uiState.first { !it.isBusy } }
         if (!_uiState.value.isConnected || !isInUse(server)) {
+            LogUtil.i(AppConfig.TAG, "Automatic server: ${server.kind} did not connect, phase=${_uiState.value.phase}")
             answer?.cancel()
             if (_uiState.value.phase == ConnectionPhase.Connecting) abandonAttempt()
             _uiState.first { !it.isBusy }
             return@coroutineScope false
         }
         // Without an answer the tunnel stays until a better server replaces it.
-        if (answer?.await() == false) return@coroutineScope false
+        if (answer?.await() == false) {
+            LogUtil.i(AppConfig.TAG, "Automatic server: ${server.kind} connected but did not answer")
+            return@coroutineScope false
+        }
         holdRecent = false
         pendingRecent?.let(::recordRecent)
         pendingRecent = null
@@ -2596,9 +2604,9 @@ class HardVpnViewModel(application: Application) : AndroidViewModel(application)
         private const val FIRST_LIST_WITH_OTHERS_MS = 5_000L
         private const val FIRST_LIST_POLL_MS = 250L
 
-        /** Longest wait for one server of an automatic connection; working ones need about two seconds. */
+        /** Longest wait for one WireGuard or OpenVPN server of an automatic connection; working ones need about two seconds. */
         private const val AUTO_ATTEMPT_TIMEOUT_MS = 10_000L
-        private const val AUTO_VERIFY_TIMEOUT_MS = 8_000L
+        private const val AUTO_VERIFY_TIMEOUT_MS = 5_000L
         private const val QUICK_TEST_STEP_MS = 100L
         private val MEASURED_LISTS = listOf(ConfigDomain.Home, ConfigDomain.Explore)
 
