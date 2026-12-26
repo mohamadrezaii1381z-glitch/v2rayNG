@@ -12,6 +12,7 @@ import com.v2ray.ang.ui.hardvpn.data.openvpn.refreshOpenVpnByRoutes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.io.IOException
@@ -62,7 +63,9 @@ class OpenVpnFeedTest {
 
     @Test
     fun starterListOfTestBuildsIsUsable() {
-        val feed = OpenVpnFeedParser.parse(File("src/testServers/assets/openvpn_vpngate.csv").readText())
+        val list = File("src/testServers/assets/openvpn_vpngate.csv")
+        assumeTrue(list.exists(), "source packages carry no servers")
+        val feed = OpenVpnFeedParser.parse(list.readText())
         assertTrue(feed.servers.size > 50)
         assertEquals(0, feed.rejected)
     }
